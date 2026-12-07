@@ -35,3 +35,23 @@ test('bloquea nodo con interruptores efectivos ausentes o no booleanos',async()=
  const r=await new ControlGate(f.odoo,{now:f.now}).check({requireReply:false,requireBooking:false});
  assert.equal(r.code,'CONTROL_NODE_INVALID');
 });
+
+test('consulta el nivel técnico account y no enciende automatizaciones', async () => {
+ const reads = [];
+ const gate = new ControlGate({searchRead:async (model, domain) => {
+  reads.push({model,domain});
+  if (model === 'x_ath_state') return goodState;
+  assert.deepEqual(domain, [['x_level','=','account'],['x_wa_account_id','=',7]]);
+  return [{...goodNode[0],x_eff_auto_reply:false,x_eff_auto_booking:false}];
+ }});
+ const r = await gate.check({requireReply:false,requireBooking:false});
+ assert.equal(r.allowed,true);
+ assert.equal(r.autoReplyEnabled,false);
+ assert.equal(r.autoBookingEnabled,false);
+ assert.equal(reads.length,2);
+});
+test('no omite la protección cuando hay controles duplicados', async () => {
+ const f=client({nodes:[goodNode[0],{...goodNode[0],id:5}]});
+ const r=await new ControlGate(f.odoo,{now:f.now}).check({requireReply:false,requireBooking:false});
+ assert.equal(r.code,'CONTROL_STATE_MISSING_OR_AMBIGUOUS');
+});
