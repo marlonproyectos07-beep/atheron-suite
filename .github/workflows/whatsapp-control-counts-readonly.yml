@@ -23,3 +23,36 @@ jobs:
           node-version: '22'
       - name: Run connector and Booking welcome tests with no live credentials
         run: npm test
+      - name: Verify the exact incoming internal marker without writing
+        env:
+          ODOO_BASE_URL: ${{ vars.ODOO_BASE_URL }}
+          ODOO_DATABASE: ${{ vars.ODOO_DATABASE }}
+          ODOO_API_KEY: ${{ secrets.ODOO_API_KEY }}
+        run: |
+          node --input-type=module <<'MARKER_JS'
+          import { OdooJson2Client } from './src/odoo-json2-client.mjs';
+          import { loadOdooConfig } from './src/config.mjs';
+          import { AUTHORIZED_TEST_PHONES } from './src/whatsapp-agent-runner.mjs';
+          
+          const normalize = value => String(value ?? '').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').trim().replace(/\s+/g,' ').toUpperCase();
+          const digits = value => String(value ?? '').replace(/\D/g,'');
+          try {
+            const [phone] = AUTHORIZED_TEST_PHONES;
+            if (!phone || AUTHORIZED_TEST_PHONES.length !== 1) throw Error('TEST_SCOPE_INVALID');
+            const client = new OdooJson2Client(loadOdooConfig());
+            const now = Date.now();
+            const since = new Date(now-2*3600e3).toISOString().slice(0,19).replace('T',' ');
+            const rows = await client.searchRead('whatsapp.message', [
+              ['wa_account_id','=',7], ['message_type','=','inbound'], ['create_date','>=',since],
+              ['body','ilike','PRUEBA HOTEL'],
+              '|',['mobile_number_formatted','ilike',phone.slice(-10)],['mobile_number','ilike',phone.slice(-10)],
+            ],['body','create_date','mobile_number','mobile_number_formatted'],{limit:25,order:'create_date desc'});
+            const matches = rows.filter(row => digits(row.mobile_number_formatted || row.mobile_number) === phone && normalize(row.body)==='PRUEBA HOTEL');
+            const raw = matches[0]?.create_date;
+            const ms = raw ? Date.parse(raw.includes('T') ? raw : raw.replace(' ','T')+'Z') : NaN;
+            console.log(JSON.stringify({result:'HOTEL_TEST_MARKER',matched:matches.length,lastReceivedUtc:Number.isFinite(ms)?new Date(ms).toISOString():null,replyWindowOpen:Number.isFinite(ms)&&ms<=now&&now-ms<24*3600e3,writes:0,sent:0}));
+          } catch (e) {
+            console.log(JSON.stringify({result:'HOTEL_TEST_MARKER_FAILED',code:/^[A-Z0-9_]+$/.test(e.code??'') ? e.code : 'READ_FAILED',writes:0,sent:0}));
+            process.exit(1);
+          }
+          MARKER_JS
