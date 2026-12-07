@@ -15,7 +15,7 @@ export class ControlGate {
     try {
       const [states, nodes] = await Promise.all([
         this.odoo.searchRead('x_ath_state', [['id', '=', this.stateId]], ['id','x_epoch','x_emergency']),
-        this.odoo.searchRead('x_ath_node', [['x_level','=','cuenta'],['x_wa_account_id','=',this.waAccountId]], ['id','x_eff_auto_reply','x_eff_auto_booking'])
+        this.odoo.searchRead('x_ath_node', [['x_level','=','account'],['x_wa_account_id','=',this.waAccountId]], ['id','x_eff_auto_reply','x_eff_auto_booking'])
       ]);
       const elapsed = this.now() - started;
       if (elapsed > this.maxReadMs) return this.block('CONTROL_READ_TOO_SLOW', { elapsedMs: elapsed });
