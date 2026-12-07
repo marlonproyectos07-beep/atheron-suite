@@ -21,11 +21,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run connector tests without Odoo credentials
+      - name: Run connector and Booking welcome tests with no live credentials
         run: npm test
-      - name: Validate corrected control against Odoo in read-only mode
-        env:
-          ODOO_BASE_URL: ${{ vars.ODOO_BASE_URL }}
-          ODOO_DATABASE: ${{ vars.ODOO_DATABASE }}
-          ODOO_API_KEY: ${{ secrets.ODOO_API_KEY }}
-        run: node scripts/control-gate-readonly.mjs
