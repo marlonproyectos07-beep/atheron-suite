@@ -65,34 +65,34 @@ jobs:
           const [stateTotal, configuredState, nodeTotal, configuredNode, account, metadata] = pair;
           const phoneFields = ["phone_number", "phone", "mobile", "display_phone_number", "name"].filter(
             field => metadata.data?.[field]?.type === "char");
-          let frontDeskMatch = "NOT_VERIFIABLE";
+          let hotelLineMatch = "NOT_VERIFIABLE";
           if (count(account) === 1 && phoneFields.length) {
             const rows = await read("whatsapp.account/search_read", { domain: waFilter, fields: phoneFields, limit: 1 });
             if (Array.isArray(rows.data) && rows.data.length === 1) {
               const values = phoneFields.filter(f => f !== "name").map(f => rows.data[0][f]);
               const phoneCandidates = values.filter(v => typeof v === "string").map(v => v.replace(/[^0-9]/g, ""))
                 .filter(v => v.length === 10 || (v.length === 12 && v.startsWith("57")));
-              if (phoneCandidates.length) frontDeskMatch = phoneCandidates.some(v => v.endsWith("3167")) ? "SUFFIX_MATCH" : "SUFFIX_MISMATCH";
-            } else if (rows.status) frontDeskMatch = "HTTP_" + rows.status;
+              if (phoneCandidates.length) hotelLineMatch = phoneCandidates.some(v => v.endsWith("5593")) ? "SUFFIX_MATCH" : "SUFFIX_MISMATCH";
+            } else if (rows.status) hotelLineMatch = "HTTP_" + rows.status;
           }
           const numberFields = phoneFields.filter(f => f !== "name");
-          let visibleAccounts = "NOT_VERIFIABLE", visibleFrontDeskMatches = "NOT_VERIFIABLE";
+          let visibleAccounts = "NOT_VERIFIABLE", visibleHotelLineMatches = "NOT_VERIFIABLE";
           if (numberFields.length) {
             visibleAccounts = count(await read("whatsapp.account/search_count", { domain: [] }));
             if (Number.isInteger(visibleAccounts) && visibleAccounts <= 25) {
               const rows = await read("whatsapp.account/search_read", { domain: [], fields: numberFields, limit: 25 });
               if (Array.isArray(rows.data) && rows.data.length === visibleAccounts) {
-                visibleFrontDeskMatches = rows.data.filter(row => numberFields.some(field => {
+                visibleHotelLineMatches = rows.data.filter(row => numberFields.some(field => {
                   const digits = typeof row[field] === "string" ? row[field].replace(/[^0-9]/g, "") : "";
-                  return (digits.length === 10 || (digits.length === 12 && digits.startsWith("57"))) && digits.endsWith("3167");
+                  return (digits.length === 10 || (digits.length === 12 && digits.startsWith("57"))) && digits.endsWith("5593");
                 })).length;
               }
             }
           }
           console.log(JSON.stringify({
-            visibleAccounts, visibleFrontDeskMatches,
+            visibleAccounts, visibleHotelLineMatches,
             result: "READ_ONLY_DIAGNOSTIC", stateRows: count(stateTotal), configuredStateRows: count(configuredState),
             accountLevelNodes: count(nodeTotal), configuredAccountNodes: count(configuredNode),
-            configuredWaAccountRows: count(account), frontDeskMatch, writes: 0
+            configuredWaAccountRows: count(account), hotelLineMatch, writes: 0
           }));
           DIAGNOSTIC_JS
