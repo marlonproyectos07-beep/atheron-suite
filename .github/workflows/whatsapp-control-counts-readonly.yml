@@ -1,0 +1,83 @@
+name: WhatsApp control counts (read only)
+on:
+  push:
+    branches:
+      - diagnostics/whatsapp-control-readonly-20261207
+    paths:
+      - .github/workflows/whatsapp-control-counts-readonly.yml
+permissions: {}
+jobs:
+  control-counts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read only control counts
+        env:
+          ODOO_BASE_URL: ${{ vars.ODOO_BASE_URL }}
+          ODOO_DATABASE: ${{ vars.ODOO_DATABASE }}
+          ODOO_API_KEY: ${{ secrets.ODOO_API_KEY }}
+        run: |
+          node --input-type=module <<'DIAGNOSTIC_JS'
+          const config = {
+            base: process.env.ODOO_BASE_URL,
+            database: process.env.ODOO_DATABASE,
+            key: process.env.ODOO_API_KEY,
+          };
+          if (!config.base || !config.database || !config.key) {
+            console.log(JSON.stringify({ result: "CONFIG_MISSING", writes: 0 }));
+            process.exit(1);
+          }
+          const base = new URL(config.base);
+          if (base.protocol !== "https:" || base.username || base.password) {
+            console.log(JSON.stringify({ result: "INSECURE_CONFIG", writes: 0 }));
+            process.exit(1);
+          }
+          const allowed = new Set(["x_ath_state/search_count", "x_ath_node/search_count",
+            "whatsapp.account/search_count", "whatsapp.account/fields_get", "whatsapp.account/search_read"]);
+          async function read(route, params) {
+            if (!allowed.has(route)) return { error: "METHOD_NOT_ALLOWED" };
+            try {
+              const response = await fetch(new URL("/json/2/" + route, base), {
+                method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + config.key,
+                  "X-Odoo-Database": config.database },
+                body: JSON.stringify(params),
+              });
+              if (!response.ok) return { status: response.status };
+              return { data: await response.json() };
+            } catch { return { error: "READ_FAILED" }; }
+          }
+          function count(result) {
+            return Number.isSafeInteger(result.data) && result.data >= 0
+              ? result.data : result.status ? { status: result.status } : result.error ?? "UNEXPECTED_RESPONSE";
+          }
+          const waId = 7;
+          const waFilter = [["id", "=", waId]];
+          const accountLevel = [["x_level", "=", "cuenta"]];
+          const pair = await Promise.all([
+            read("x_ath_state/search_count", { domain: [] }),
+            read("x_ath_state/search_count", { domain: [["id", "=", 1]] }),
+            read("x_ath_node/search_count", { domain: accountLevel }),
+            read("x_ath_node/search_count", { domain: [...accountLevel, ["x_wa_account_id", "=", waId]] }),
+            read("whatsapp.account/search_count", { domain: waFilter }),
+            read("whatsapp.account/fields_get", { attributes: ["type"] }),
+          ]);
+          const [stateTotal, configuredState, nodeTotal, configuredNode, account, metadata] = pair;
+          const phoneFields = ["phone_number", "phone", "mobile", "display_phone_number", "name"].filter(
+            field => metadata.data?.[field]?.type === "char");
+          let frontDeskMatch = "NOT_VERIFIABLE";
+          if (count(account) === 1 && phoneFields.length) {
+            const rows = await read("whatsapp.account/search_read", { domain: waFilter, fields: phoneFields, limit: 1 });
+            if (Array.isArray(rows.data) && rows.data.length === 1) {
+              const values = phoneFields.filter(f => f !== "name").map(f => rows.data[0][f]);
+              const phoneCandidates = values.filter(v => typeof v === "string").map(v => v.replace(/[^0-9]/g, ""))
+                .filter(v => v.length === 10 || (v.length === 12 && v.startsWith("57")));
+              if (phoneCandidates.length) frontDeskMatch = phoneCandidates.some(v => v.endsWith("3167")) ? "SUFFIX_MATCH" : "SUFFIX_MISMATCH";
+            } else if (rows.status) frontDeskMatch = "HTTP_" + rows.status;
+          }
+          console.log(JSON.stringify({
+            result: "READ_ONLY_DIAGNOSTIC", stateRows: count(stateTotal), configuredStateRows: count(configuredState),
+            accountLevelNodes: count(nodeTotal), configuredAccountNodes: count(configuredNode),
+            configuredWaAccountRows: count(account), frontDeskMatch, writes: 0
+          }));
+          DIAGNOSTIC_JS
