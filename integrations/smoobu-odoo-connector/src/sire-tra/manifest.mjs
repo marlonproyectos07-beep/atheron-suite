@@ -647,6 +647,10 @@ if not (est.x_sire_export_enabled and est.x_sire_codes_verified):
 fmt = est.x_sire_date_format
 if not (fmt and est.x_sire_company_code and est.x_sire_city_code and est.x_sire_move_in_code and est.x_sire_move_out_code):
     raise UserError('Faltan en el establecimiento: código de hotel, código de ciudad, códigos de movimiento o formato de fecha.')
+# Guia oficial del portal SIRE ("Pasos para reportar la informacion mediante archivo"): movimiento E/S y fechas dia/mes/ano.
+if (est.x_sire_move_in_code, est.x_sire_move_out_code) != ('E', 'S') or fmt != '%d/%m/%Y':
+    raise UserError('Configuración SIRE distinta de la guía oficial: movimiento debe ser E/S y la fecha día/mes/año (%d/%m/%Y).')
+enc = est.x_sire_encoding or 'utf-8'
 tz = timezone('America/Bogota')
 
 def local(dt):
@@ -672,7 +676,20 @@ for r in lines:
     if missing:
         errs.append('linea %s: faltan columnas %s' % (r.id, ','.join(missing)))
         continue
-    rows.append('\t'.join(clean(c) for c in cols))
+    # Guia oficial: codigos solo numeros; documento alfanumerico; apellidos y nombres solo letras. Nunca se corrige el
+    # dato: la linea se detiene para que Recepcion la revise contra el documento.
+    vals = [clean(c) for c in cols]
+    bad = ['%s solo números' % (i + 1) for i in (0, 1, 2, 4, 10, 11) if not vals[i].isdigit()]
+    if not vals[3].isalnum():
+        bad.append('4 solo letras y números')
+    elif len(vals[3]) > 20:
+        bad.append('4 máximo 20 caracteres')
+    bad += ['%s solo letras' % (i + 1) for i in (5, 6, 7) if vals[i] and not all(ch.isalpha() or ch == ' ' for ch in vals[i])]
+    bad += ['%s caracteres no representables en %s' % (i + 1, enc) for i in range(len(vals)) if vals[i].encode(enc, 'replace').decode(enc) != vals[i]]
+    if bad:
+        errs.append('linea %s: columna %s' % (r.id, '; '.join(bad)))
+        continue
+    rows.append('\t'.join(vals))
     claim[r.id] = f
 if errs:
     raise UserError('Archivo no generado.\n' + '\n'.join(errs))
@@ -681,7 +698,7 @@ for r in lines:
     if r[claim[r.id]] != 'pendiente':
         raise UserError('Otro proceso tomó la linea %s; vuelva a intentarlo.' % r.id)
     r.write({claim[r.id]: 'en_envio', 'x_claim_ref': 'archivo-sire'})
-data = ('\r\n'.join(rows) + '\r\n').encode(est.x_sire_encoding or 'utf-8', 'replace')
+data = ('\r\n'.join(rows) + '\r\n').encode(enc)
 att = env['ir.attachment'].create({'name': 'SIRE_%s_%s.txt' % (est.x_code, datetime.datetime.now().strftime('%Y%m%d_%H%M%S')), 'datas': b64encode(data), 'res_model': 'x_establishment', 'res_id': est.id, 'mimetype': 'text/plain'})
 action = {'type': 'ir.actions.act_url', 'url': '/web/content/%s?download=true' % att.id, 'target': 'self'}`;
 

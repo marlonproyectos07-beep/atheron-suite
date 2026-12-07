@@ -4,6 +4,7 @@ import { applyManifest, disableManifest, snapshotConfig, verifyDeployment } from
 import { createBrowserOdoo } from './browser-entry.mjs';
 import { applyDelta, planDelta, revertDelta, verifyDelta } from './delta.mjs';
 import { applyMotivo, planMotivo, revertMotivo, verifyMotivo } from './delta-motivo-2026-11-26.mjs';
+import { applySire, planSire, revertSire, verifySire } from './delta-sire-2026-12-07.mjs';
 
 /**
  * Procedimiento ESPECIFICO de produccion (atheron1.odoo.com), en la sesion de administrador del navegador.
@@ -17,11 +18,13 @@ import { applyMotivo, planMotivo, revertMotivo, verifyMotivo } from './delta-mot
  *  - la reversion suave (disable) no borra nada; aqui no se expone la reversion dura.
  *  - despliegue minimo (delta.mjs): planDelta (solo lecturas + respaldo) -> applyDelta (exige respaldo de
  *    configuracion y plan limpio de la misma sesion) -> verifyDelta; revertDelta(respaldo) devuelve accion y vistas.
+ *  - exportador SIRE (delta-sire-2026-12-07.mjs): planSire(catalogo) -> sireBackup() -> applySire() (exige respaldo de
+ *    configuracion y plan limpio de la misma sesion) -> verifySire(); revertSire(respaldo). No carga nada al portal SIRE.
  */
 export function bootProduction(win, approval) {
   const db = assertProductionBrowserTarget(win.location.hostname, approval);
   const odoo = createBrowserOdoo(win.fetch.bind(win));
-  const state = { snapshot: null, plan: null, delta: null, motivo: null };
+  const state = { snapshot: null, plan: null, delta: null, motivo: null, sire: null, sireCatalog: null };
   const ownAutomation = async (xmlid) => {
     if (!AUTOMATIONS.some((a) => a.xmlid === xmlid)) throw Object.assign(new Error('NOT_OUR_AUTOMATION'), { code: 'NOT_OUR_AUTOMATION' });
     const r = await odoo.searchRead('ir.model.data', [['module', '=', NS], ['name', '=', xmlid], ['model', '=', 'base.automation']], ['res_id']);
@@ -70,6 +73,16 @@ export function bootProduction(win, approval) {
     },
     verifyMotivo: () => verifyMotivo(odoo, state.motivo?.backup ?? null),
     revertMotivo: (backup) => revertMotivo(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
+    /** Exportador SIRE segun la guia oficial: plan de solo lectura con respaldo (accion, establecimiento, documentos, paises). */
+    async planSire(catalog) { state.sireCatalog = catalog; state.sire = await planSire(odoo, catalog); return state.sire; },
+    sireBackup() { return state.sire ? JSON.stringify(state.sire.backup) : null; },
+    async applySire(log = () => {}) {
+      if (!state.snapshot) throw Object.assign(new Error('SNAPSHOT_REQUIRED'), { code: 'SNAPSHOT_REQUIRED' });
+      if (!state.sire || state.sire.blocked.length || !state.sire.changes.length) throw Object.assign(new Error('CLEAN_SIRE_PLAN_REQUIRED'), { code: 'CLEAN_SIRE_PLAN_REQUIRED' });
+      return applySire(odoo, state.sire, { log });
+    },
+    verifySire: (catalog = state.sireCatalog) => verifySire(odoo, catalog),
+    revertSire: (backup, catalog = state.sireCatalog) => revertSire(odoo, catalog, typeof backup === 'string' ? JSON.parse(backup) : backup),
     revertDelta: (backup) => revertDelta(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
     disable: (opts = {}) => disableManifest(odoo, opts),
     async setAutomation(xmlid, active) {
