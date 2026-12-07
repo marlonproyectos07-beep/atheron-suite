@@ -5,80 +5,27 @@ on:
       - diagnostics/whatsapp-control-readonly-20261207
     paths:
       - .github/workflows/whatsapp-control-counts-readonly.yml
-permissions: {}
+permissions:
+  contents: read
 jobs:
   control-counts:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: integrations/smoobu-odoo-connector
     steps:
-      - name: Read only control counts
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run connector tests without Odoo credentials
+        run: npm test
+      - name: Validate corrected control against Odoo in read-only mode
         env:
           ODOO_BASE_URL: ${{ vars.ODOO_BASE_URL }}
           ODOO_DATABASE: ${{ vars.ODOO_DATABASE }}
           ODOO_API_KEY: ${{ secrets.ODOO_API_KEY }}
-        run: |
-          node --input-type=module <<'DIAGNOSTIC_JS'
-          const { ODOO_BASE_URL: url, ODOO_DATABASE: db, ODOO_API_KEY: key } = process.env;
-          if (!url || !db || !key) { console.log(JSON.stringify({ result: "CONFIG_MISSING", writes: 0 })); process.exit(1); }
-          const base = new URL(url);
-          if (base.protocol !== "https:" || base.username || base.password) process.exit(2);
-          const allowed = new Set(["x_ath_node/fields_get", "x_ath_node/search_count", "x_ath_node/search_read", "ir.rule/search_count", "x_ath_state/search_read"]);
-          async function read(route, params) {
-            if (!allowed.has(route)) return { error: "METHOD_NOT_ALLOWED" };
-            try {
-              const response = await fetch(new URL("/json/2/" + route, base), {
-                method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
-                headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Odoo-Database": db },
-                body: JSON.stringify(params),
-              });
-              if (!response.ok) return { http: response.status };
-              return { data: await response.json() };
-            } catch { return { error: "READ_FAILED" }; }
-          }
-          function count(r) { return Number.isSafeInteger(r.data) && r.data >= 0 ? r.data : r.http ? { http: r.http } : r.error ?? "UNEXPECTED_RESPONSE"; }
-          const level = ["x_level","=","cuenta"], account = ["x_wa_account_id","=",7];
-          const alternatives = { context: { active_test: false } };
-          const r = await Promise.all([
-            read("x_ath_node/fields_get",{ attributes: ["type","selection","relation"] }),
-            read("x_ath_node/search_count",{domain: []}),
-            read("x_ath_node/search_count",{domain: [], ...alternatives}),
-            read("x_ath_node/search_count",{domain: [level], ...alternatives}),
-            read("x_ath_node/search_count",{domain: [account], ...alternatives}),
-            read("x_ath_node/search_count",{domain: [level, account], ...alternatives}),
-            read("x_ath_node/search_read",{domain: [], fields:["id"], limit:1, ...alternatives}),
-            read("ir.rule/search_count",{domain:[["model_id.model","=","x_ath_node"],["active","=",true],["perm_read","=",true]]}),
-          ]);
-          const [schema,total,all,byLevel,byAccount,exact,probe,rules] = r;
-          const [related, state] = await Promise.all([
-            read("x_ath_node/search_read", {domain:[account], fields:["x_level","x_eff_auto_reply","x_eff_auto_booking"], limit:2}),
-            read("x_ath_state/search_read", {domain:[["id","=",1]], fields:["x_epoch","x_emergency"], limit:2}),
-          ]);
-          const node = Array.isArray(related.data) && related.data.length === 1 ? related.data[0] : undefined;
-          const control = Array.isArray(state.data) && state.data.length === 1 ? state.data[0] : undefined;
-          const enumValue = node?.x_level;
-          const keys = schema.data?.x_level?.selection;
-          const confirmed = typeof enumValue === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(enumValue)
-            && Array.isArray(keys) && keys.some(entry => entry[0] === enumValue);
-          const fixedCount = confirmed ? count(await read("x_ath_node/search_count", {
-            domain:[["x_level","=",enumValue],account],
-          })) : null;
-          const controlReady = !!control && Number.isSafeInteger(Number(control.x_epoch))
-            && Number(control.x_epoch) >= 1 && control.x_emergency === false;
-          const booleansValid = typeof node?.x_eff_auto_reply === "boolean" && typeof node?.x_eff_auto_booking === "boolean";
-          console.log(JSON.stringify({
-            exactSelectionKey: confirmed ? enumValue : null,
-            correctedFilterCount: fixedCount,
-            controlReadableWithCorrectedFilter: fixedCount === 1 && controlReady && booleansValid,
-            autoReplyOff: node?.x_eff_auto_reply === false,
-            autoBookingOff: node?.x_eff_auto_booking === false,
-            result:"CONTROL_EXACT_KEY_DIAGNOSTIC", writes:0,
-            schemaReadable:!!schema.data, schemaHttp:schema.http??null,
-            accountLevelKeyPresent:Array.isArray(schema.data?.x_level?.selection) ? schema.data.x_level.selection.some(x=>x[0]==="cuenta"):null,
-            accountFieldPointsToWhatsApp:schema.data?.x_wa_account_id?.relation==="whatsapp.account",
-            archiveSupported:schema.data?.active?.type==="boolean",
-            visibleTotal:count(total), visibleIncludingArchived:count(all), visibleAccountLevelIncludingArchived:count(byLevel),
-            visibleRelatedToAccountIncludingArchived:count(byAccount), visibleExactIncludingArchived:count(exact),
-            readProbe:Array.isArray(probe.data) ? "READ_ALLOWED" : probe.http ? { http:probe.http }:probe.error??"UNEXPECTED_RESPONSE",
-            readableRulesCount:count(rules)
-          }));
-          DIAGNOSTIC_JS
+        run: node scripts/control-gate-readonly.mjs
