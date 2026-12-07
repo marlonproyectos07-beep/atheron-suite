@@ -34,9 +34,9 @@ Contra el documento original, escritos exactamente como aparecen en el:
 5. **Archivo**: Administracion selecciona la ficha y usa *Generar archivo SIRE*. Se revisa el TXT: 13 columnas por
    tabulador, movimiento E, fecha dd/mm/aaaa, codigos numericos, latin-1, CRLF. La ficha queda "en envio".
 6. **Autorizacion**: solicitud unica a Marlon con pedido, tipo de movimiento, fecha y numero de registros.
-7. **Carga** (solo con esa autorizacion): en el portal SIRE, con el usuario de la empresa; confirmar en *Consultar
-   carga de informacion*; despues *Marcar cargado en portal SIRE* en la ficha. Solo entonces cuenta como primera carga
-   aceptada.
+7. **Carga** (solo con esa autorizacion): en el portal SIRE, con el usuario de la empresa; despues *Marcar cargado en
+   portal SIRE* en la ficha. Al confirmar en *Consultar carga de informacion*, *Registrar resultado de reporte* >
+   *Aceptado* con el PDF o la captura como evidencia. Solo entonces cuenta como primera carga aceptada.
 8. **Salida**: al salir, *Registrar salida real* con la hora real y repetir los pasos 4 a 7 con movimiento S.
 
 ## Pendiente de documentacion

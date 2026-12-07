@@ -2,6 +2,10 @@
 
 Menu **Registro SIRE/TRA** en Odoo.
 
+> **Estado al 07/12/2026: Exportador SIRE instalado; primera carga oficial pendiente de un huesped extranjero con datos
+> y movimiento acreditados.** El archivo TXT ya se puede generar (accion manual); no se ha cargado ninguno al portal.
+> Procedimiento y datos que hay que recoger: `SIRE-PRIMERA-CARGA.md`. TRA sigue apagado.
+
 > **Desde el 17/11/2026:** el enlace se prepara solo al confirmar y el formulario recibido se convierte solo en fichas
 > de *Huespedes* (verificado con un huesped ficticio). Ya se pueden enviar enlaces. Pendientes del dia: *Enlaces de
 > registro* (vigentes / error) y *Huespedes* > *Por validar*. Desde el 18/11 el establecimiento **Atheron Suite** esta
@@ -16,10 +20,10 @@ Menu **Registro SIRE/TRA** en Odoo.
 > Ya hay una ficha **borrador** del huesped principal (nombre de la reserva Airbnb); complete con el documento a la vista
 > lo que falta: tipo y numero de documento, nombres y apellidos segun documento, nacionalidad, fecha de nacimiento,
 > residencia, procedencia, destino, motivo y acompanantes. El **consentimiento** solo se registra por el formulario.
-> **Ojo:** *Registrar llegada real* (version instalada hoy) guarda la hora en que se pulsa; si se registra tarde, anote en
-> la reserva la hora real. La version corregida (hora real + hora de captura + motivo) esta en la rama, pendiente de
-> probar en la copia antes de instalarla.
-> **Siguiente caso: 03839.** Registre llegada y salida solo cuando ocurran. TRA/SIRE oficiales siguen apagados.
+> **Hora real:** *Registrar llegada real* y *Registrar salida real* (version instalada) usan la hora que Recepcion
+> escribe en *Hora real de llegada* / *Hora real de salida*; nunca la hora en que se pulsa ni la prevista. Si se registra
+> mas de 1 hora despues, Odoo pide el motivo.
+> **Siguiente caso: 03839.** Registre llegada y salida solo cuando ocurran. TRA sigue apagado; SIRE sin cargas oficiales.
 
 ## Antes de la llegada
 1. Al **confirmar** una reserva que viene de Smoobu, Odoo deja el enlace de registro **preparado** (no lo envia). Una reserva en borrador no lo tiene.
@@ -36,15 +40,24 @@ Menu **Registro SIRE/TRA** en Odoo.
    - asignar la **habitacion fisica** (Casa Completa no sirve: es un producto derivado);
    - corregir nacionalidad, ciudades o documento si hace falta;
    - **Validar datos**. Si falta algo, Odoo dice que y no valida nada.
-6. **Registrar llegada real** (uno a uno o varios con *Accion*). Solo aqui nacen las obligaciones:
+6. Escribir la **Hora real de llegada** (la que ocurrio de verdad) y pulsar **Registrar llegada real** (uno a uno o
+   varios con *Accion*). Solo aqui nacen las obligaciones:
    SIRE entrada (solo extranjeros) y TRA (todos). **TRA queda pendiente y NO se envia hasta el check-out**: el MinCIT
    (respuesta 2-2026-039958) pide enviar los registros completos al realizar el check-out.
 
 ## Reportar
-- **SIRE**: *Hoja guiada SIRE* muestra los datos en el orden del formulario del portal. Cargar en el portal SIRE,
-  luego *Accion* > **Marcar cargado en portal SIRE**. Al confirmar en *Consultar carga de informacion*, abrir el
-  huesped > **Registrar resultado de reporte** > resultado *Aceptado* + **adjuntar el PDF/captura** (sin evidencia no se acepta).
-  El archivo TXT automatico esta **deshabilitado** hasta tener los codigos oficiales del paquete de guia SIRE.
+- **SIRE** (solo extranjeros; detalle en `SIRE-PRIMERA-CARGA.md`):
+  1. Antes de reportar, comprobar en el portal SIRE, con el usuario de la empresa, que ese movimiento no este ya
+     reportado.
+  2. **Archivo TXT** (habilitado desde el 07/12/2026): *Huespedes* > seleccionar las fichas > *Accion* >
+     **Generar archivo SIRE**. Odoo descarga el TXT y deja esas fichas *En envio* (no se pueden volver a incluir). Si
+     una ficha no cumple la guia oficial, Odoo no genera nada y dice la ficha y la columna: corregir con el documento a
+     la vista, nunca suponer el dato.
+     Alternativa sin archivo: *Hoja guiada SIRE* muestra los datos en el orden del formulario del portal.
+  3. Cargar en el portal SIRE. **La primera carga oficial requiere la autorizacion expresa de Marlon.**
+  4. *Accion* > **Marcar cargado en portal SIRE**.
+  5. Al confirmar en *Consultar carga de informacion*, abrir el huesped > **Registrar resultado de reporte** > resultado
+     *Aceptado* + **adjuntar el PDF/captura** (sin evidencia no se acepta). Solo entonces cuenta como aceptado.
 - **TRA**: mientras el emisor por API este apagado, usar *Hoja guiada TRA* en el portal TRA y registrar el resultado
   con evidencia (captura de "Huespedes registrados"). Nota 18/11/2026: el portal del RNT 235267 (grupo PMS) solo
   muestra "Mis Huespedes" y "Generar token"; no se encontro formulario de registro manual.
@@ -64,7 +77,8 @@ Menu **Registro SIRE/TRA** en Odoo.
   a soporte MinCIT (procedimiento en `deploy/tra-grupo1-manual-y-respuesta-2026-11-24.md`).
 
 ## A la salida
-7. **Registrar salida real** de cada huesped > nace SIRE salida (extranjeros). Reportar igual que la entrada.
+7. Escribir la **Hora real de salida** y pulsar **Registrar salida real** de cada huesped > nace SIRE salida
+   (extranjeros). Reportar igual que la entrada.
    Con la salida de **todos** registrada y el importe confirmado, la estancia queda lista para TRA (el envio sigue
    apagado hasta revisar el primer caso).
 
