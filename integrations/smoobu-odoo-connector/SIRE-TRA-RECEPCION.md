@@ -32,6 +32,7 @@ Menu **Registro SIRE/TRA** en Odoo.
 2. Copiar el enlace (boton de copiar) y enviarlo al huesped principal por el canal habitual.
    - Un enlace por reserva; vence el dia del check-out a las 23:59 (hora de Bogota); sirve una sola vez.
    - Generar otro enlace a mano revoca el anterior. **Revocar enlace** lo anula sin generar otro; Odoo no lo vuelve a crear solo. Si la reserva de Smoobu se cancela, Odoo revoca el enlace vigente solo (el huesped ya no puede registrar datos con la URL anterior); lo ya recibido se conserva.
+   - **Probar los enlaces de registro como visitante, en una ventana privada y sin sesion de Odoo. Si aparece un error, conservar el aviso y comprobar el enlace antes de reenviarlo.** Con la sesion de Odoo iniciada, Odoo muestra "Error de acceso a la encuesta / No tiene acceso a esta encuesta" aunque el enlace este bien (comprobado el 07/12/2026).
 3. El huesped principal llena sus datos y los de sus acompanantes (hasta 21). Al terminar, los datos aparecen en **Huespedes** como *Recibido* y las respuestas del formulario se borran (solo quedan en Odoo, en la ficha de cada huesped).
 
 ## A la llegada
