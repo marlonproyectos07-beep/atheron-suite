@@ -30,7 +30,7 @@ const TRA_CATALOG_UNVERIFIED = Object.freeze({
   reasons: {},
 });
 
-const LINE_FIELDS = ['id', 'x_is_main', 'x_doc_type_id', 'x_identity_number', 'x_given_names', 'x_surname_1', 'x_surname_2', 'x_residence_city_id', 'x_residence_text', 'x_origin_city_id', 'x_origin_text', 'x_travel_reason', 'x_tra_room', 'x_arrived_at', 'x_departed_at', 'x_tra_state', 'x_tra_external_id', 'x_data_state'];
+const LINE_FIELDS = ['id', 'x_is_main', 'x_doc_type_id', 'x_identity_number', 'x_given_names', 'x_surname_1', 'x_surname_2', 'x_residence_city_id', 'x_residence_text', 'x_origin_city_id', 'x_origin_text', 'x_travel_reason', 'x_tra_room', 'x_arrived_at', 'x_departed_at', 'x_arrival_date', 'x_departure_date', 'x_tra_state', 'x_tra_external_id', 'x_data_state'];
 const name = (m2o) => (Array.isArray(m2o) ? m2o[1] : '') || '';
 
 // ------------------------------------------------------------------ JSON oficial (manual Grupo 1, PMS)
@@ -68,12 +68,20 @@ function stayDeparture(lines = []) {
   if (!lines.length) return null;
   let last = '';
   for (const l of lines) {
-    const d = bogotaDate(l.x_departed_at);
+    const d = departureDay(l);
     if (!d) return null;
     if (d > last) last = d;
   }
   return last;
 }
+
+/**
+ * Fecha OFICIAL del movimiento (AAAA-MM-DD): la fecha real registrada (x_arrival_date / x_departure_date), que existe
+ * tambien cuando la hora no esta acreditada; si una ficha anterior solo tiene la hora exacta, su fecha de Bogota.
+ * TRA (check_in / check_out) y SIRE solo piden la fecha: nunca se inventa una hora.
+ */
+const arrivalDay = (l) => (l && l.x_arrival_date) || bogotaDate(l && l.x_arrived_at);
+const departureDay = (l) => (l && l.x_departure_date) || bogotaDate(l && l.x_departed_at);
 
 /** Fecha local de Bogota (UTC-5, sin horario de verano) de un datetime UTC de Odoo "AAAA-MM-DD HH:MM:SS". */
 function bogotaDate(utc) {
@@ -87,9 +95,9 @@ function bogotaDate(utc) {
  * Espejo en JS del campo calculado x_date_gap (manifest.mjs). Solo lee: compara las fechas que TRA acepto con la
  * estancia actual (salida real en hora de Bogota si ya salio; si no, el check-out de la reserva). Nunca modifica ni reenvia.
  */
-function dateGap({ traState, reportedCheckout, departedAt, orderCheckout }) {
+function dateGap({ traState, reportedCheckout, departedAt, departureDate, orderCheckout }) {
   if (traState !== 'aceptado' || !reportedCheckout) return false;
-  const current = departedAt ? bogotaDate(departedAt) : orderCheckout;
+  const current = departureDate || (departedAt ? bogotaDate(departedAt) : orderCheckout);
   if (!current) return false;
   if (current > reportedCheckout) return 'prorroga';
   if (current < reportedCheckout) return 'anticipada';
@@ -196,8 +204,8 @@ function buildPayload({ line, main, est, catalog, companions, padre, cost }) {
     cuidad_residencia: name(line.x_residence_city_id) || line.x_residence_text || '', // nombre de campo tal cual en el manual oficial
     cuidad_procedencia: name(line.x_origin_city_id) || line.x_origin_text || '',
     numero_habitacion: line.x_tra_room || '',
-    check_in: bogotaDate(line.x_arrived_at),
-    check_out: bogotaDate(line.x_departed_at),
+    check_in: arrivalDay(line),
+    check_out: departureDay(line),
   };
   if (main) {
     Object.assign(values, {
@@ -266,8 +274,8 @@ const REVIEW_STATES = Object.freeze(['en_envio', 'enviado', 'incierto', 'rechaza
 function lineBlocks(l) {
   const codes = [];
   if (l.x_data_state !== 'validado') codes.push('FICHA_NO_VALIDADA');
-  if (!l.x_arrived_at) codes.push('SIN_LLEGADA_REAL');
-  if (!l.x_departed_at) codes.push('SIN_SALIDA_REAL'); // [OFICIAL] envio al check-out (2-2026-039958, punto 15)
+  if (!arrivalDay(l)) codes.push('SIN_LLEGADA_REAL');
+  if (!departureDay(l)) codes.push('SIN_SALIDA_REAL'); // [OFICIAL] envio al check-out (2-2026-039958, punto 15)
   if (REVIEW_STATES.includes(l.x_tra_state)) codes.push(`TRA_${String(l.x_tra_state).toUpperCase()}_REVISAR`);
   return codes;
 }
@@ -313,7 +321,7 @@ async function checkStay({ odoo, orderId, catalog, env = {}, today }) {
   for (const l of lines) {
     const codes = lineBlocks(l);
     const done = l.x_tra_state === 'aceptado';
-    if (!done && l.x_data_state === 'validado' && l.x_arrived_at && l.x_tra_state === 'pendiente') out.pending += 1;
+    if (!done && l.x_data_state === 'validado' && arrivalDay(l) && l.x_tra_state === 'pendiente') out.pending += 1;
     const { payload, missing, invalid, pending } = buildPayload({ line: l, main: l.x_is_main, order, est: est || {}, catalog, companions: companions.length, padre: 1, cost });
     const fields = Object.fromEntries(Object.keys(payload).filter((k) => k !== 'padre').map((k) => [k, STATUS(k, missing, invalid, pending)]));
     if (l.x_is_main) {
