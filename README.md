@@ -1,4 +1,4 @@
-# Paquete de ensayo (solo copias atheron1-pruebas-AAAAMMDD)
-Construido desde 316fa1f con scripts/sire-tra-bundle.mjs. Codigo, sin datos ni secretos. No arranca en produccion.
-
-comprobacion-tra-main.js: emisor TRA de main (2f09812daf3b292820df4e699275baf3f1cf2be9) para la comprobacion SIN ENVIO; solo expone checkStay (lecturas).
+# Paquetes (codigo, sin datos ni secretos)
+- paquete-copia.js: solo copias atheron1-pruebas-AAAAMMDD; construido desde bda61ddb89d995210ac8bd1cabfaaefc3489da24 (sha256 5d62846d...).
+- paquete-produccion.js: atheron1.odoo.com con frase de aprobacion; construido desde bda61ddb89d995210ac8bd1cabfaaefc3489da24 (sha256 579ecf49...).
+- comprobacion-tra-main.js: emisor TRA de main 2f09812 para la comprobacion sin envio.
