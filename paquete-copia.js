@@ -2728,5 +2728,5 @@ function boot(win) {
   return { db, odoo: createBrowserOdoo(win.fetch.bind(win)) };
 }
 
-window.ATH_SIRE_TRA = { NS, MODELS, FIELDS, SERVER_ACTIONS, applyManifest, rollbackManifest, checkIsolation, emitStay, createTraSimulator, TRA_CATALOG_UNVERIFIED, boot, assertBrowserTarget, planDelta, applyDelta, verifyDelta, revertDelta, planMotivo, applyMotivo, verifyMotivo, revertMotivo, planSire, applySire, verifySire, revertSire, SIRE_CATALOG, planFormMap, applyFormMap, verifyFormMap, revertFormMap, planMoveDate, applyMoveDate, verifyMoveDate, revertMoveDate, deriveFlow, loadFlowFacts };
+window.ATH_SIRE_TRA = { NS, MODELS, FIELDS, SERVER_ACTIONS, applyManifest, rollbackManifest, checkIsolation, emitStay, createTraSimulator, TRA_CATALOG_UNVERIFIED, boot, assertBrowserTarget, planDelta, applyDelta, verifyDelta, revertDelta, planMotivo, applyMotivo, verifyMotivo, revertMotivo, planSire, applySire, verifySire, revertSire, SIRE_CATALOG, planFormMap, applyFormMap, verifyFormMap, revertFormMap, planMoveDate, applyMoveDate, verifyMoveDate, revertMoveDate, deriveFlow, loadFlowFacts, checkStay };
 })();
