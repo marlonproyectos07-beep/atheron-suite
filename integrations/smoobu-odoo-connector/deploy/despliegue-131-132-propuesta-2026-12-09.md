@@ -1,6 +1,6 @@
 # Propuesta de despliegue en produccion: PR #131 + PR #132 (09/12/2026)
 
-Estado: **PROPUESTA, no aplicada.** Separada de las correcciones del caso Gloria (ya aplicadas aparte, con autorizacion).
+Estado: **PROPUESTA, no aplicada.** Separada de las correcciones de datos del huesped del pedido 22317 (ya aplicadas aparte, con autorizacion).
 Ensayo completo en copia aislada: `deploy/ensayo-131-132-copia-2026-12-09.md` (todo en verde, reversion probada).
 
 ## Commits exactos (base `main` 2f09812daf3b292820df4e699275baf3f1cf2be9)
