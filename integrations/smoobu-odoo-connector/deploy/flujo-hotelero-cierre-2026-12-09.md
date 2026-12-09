@@ -7,7 +7,7 @@ en el portal · **D** automatizacion continua habilitada y comprobada.
 ## 1. Tramos y donde corren (sin portatil ni Chrome)
 | Tramo | Ejecuta | Estado | Paso humano que queda |
 |---|---|---|---|
-| Reserva Smoobu -> pedido Odoo (referencia unica) | GitHub Actions `smoobu-odoo-sync-scheduled` (cada 2 h) | B; **en sombra desde el 22/11** (incidencia #120 abierta): no crea pedidos | Gerencia revisa #120 y decide `SYNC_DESBLOQUEO` |
+| Reserva Smoobu -> pedido Odoo (referencia unica) | GitHub Actions `smoobu-odoo-sync-scheduled` | B en modo REAL: `SYNC_DESBLOQUEO=DESBLOQUEO-120` reconoce la ultima incidencia (#120), asi que el pestillo esta liberado; ejecuciones #116-#131 (01/12-09/12) en modo REAL, maximo 1 pedido borrador por ejecucion (`TOPE_POR_EJECUCION`). Corregido el 09/12: no esta en sombra | Recepcion revisa los avisos de conflicto de cada ejecucion |
 | Enlace de registro por reserva | Automatizacion Odoo `au_invite` | B | Enviar el enlace (sin envio automatico autorizado) |
 | Formulario -> fichas | Accion Odoo `sa_map` | B con defecto pais/ciudad; correccion **A** (PR #131) | - |
 | Validacion | Accion Odoo `sa_validate` | B | Recepcion valida |
