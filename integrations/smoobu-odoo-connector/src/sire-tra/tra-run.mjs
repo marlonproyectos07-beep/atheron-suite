@@ -64,7 +64,7 @@ export async function runEmitter({ send, env = {}, catalog, odoo, makeTra, log =
   } else {
     if (env.TRA_ONLY_ORDER !== undefined && String(env.TRA_ONLY_ORDER).trim() !== '') return fail({ mode, trigger, code: 'PEDIDO_NO_ADMITIDO_EN_PROGRAMADO' });
     if (send && env.TRA_AUTO_SEND !== 'yes') return fail({ mode, trigger, code: 'ENVIO_PROGRAMADO_NO_AUTORIZADO' });
-    const pending = await odoo.searchRead('x_guests_line', [['x_tra_state', '=', 'pendiente'], ['x_arrived_at', '!=', false], ['x_departed_at', '!=', false]], ['x_sale_order_id']);
+    const pending = await odoo.searchRead('x_guests_line', [['x_tra_state', '=', 'pendiente'], ['x_arrival_date', '!=', false], ['x_departure_date', '!=', false]], ['x_sale_order_id']);
     const ids = [...new Set(pending.map((l) => l.x_sale_order_id && l.x_sale_order_id[0]).filter(Boolean))];
     if (!send) return { exitCode: 0, out: { ok: true, mode, trigger, orders_with_pending_tra: ids } };
     orders = [];

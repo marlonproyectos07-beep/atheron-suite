@@ -17,6 +17,8 @@ class FakeDT(_dt.datetime):
 class DTMod: pass
 datetime = DTMod(); datetime.datetime = FakeDT; datetime.timedelta = _dt.timedelta; datetime.date = _dt.date
 def P(s): return _dt.datetime.strptime(s, '%Y-%m-%d %H:%M') if s else False
+def D(s): return _dt.date.fromisoformat(s) if s else False
+def BD(s): return (P(s) - _dt.timedelta(hours=5)).date() if s else False
 class Rec:
     def __init__(self, d): object.__setattr__(self, 'd', d)
     def __getattr__(self, k): return self.d.get(k, False)
@@ -28,9 +30,11 @@ order = Rec({'name': 'S1', 'state': spec.get('state', 'sale'), 'x_reservation_st
 L = spec['line']
 line = Rec({'id': 7, 'x_data_state': L.get('state', 'validado'), 'x_sale_order_id': order, 'x_is_foreign': L.get('foreign', False), 'x_establishment_id': Rec({'x_tra_mode': 'manual'}),
     'x_arrived_at': P(L.get('arrived')), 'x_departed_at': P(L.get('departed')), 'x_arrival_input': P(L.get('a_in')), 'x_departure_input': P(L.get('d_in')),
+    'x_arrival_date': D(L['a_day']) if 'a_day' in L else BD(L.get('arrived')), 'x_departure_date': D(L['d_day']) if 'd_day' in L else BD(L.get('departed')),
+    'x_arrival_date_input': D(L.get('ad_in')), 'x_departure_date_input': D(L.get('dd_in')), 'x_movement_evidence': L.get('evidence', False),
     'x_movement_reason': L.get('reason', False), 'x_movement_log': L.get('log', False), 'x_tra_state': L.get('tra', False), 'x_sire_in_state': L.get('sire_in', False), 'x_sire_out_state': L.get('sire_out', False)})
 env = Rec({'user': Rec({'id': 2, 'name': 'Recepcion Uno'})})
-F = lambda v: v.strftime('%Y-%m-%d %H:%M') if hasattr(v, 'strftime') else v
+F = lambda v: (v.strftime('%Y-%m-%d %H:%M') if isinstance(v, _dt.datetime) else v.isoformat()) if hasattr(v, 'strftime') else v
 try:
     exec(spec['code'], {'records': [line], 'datetime': datetime, 'UserError': UserError, 'env': env})
     err = None
@@ -47,7 +51,7 @@ function run(t, xmlid, line, extra = {}) {
 test('llegada: sin hora real escrita no registra nada (nunca usa la hora actual por defecto)', (t) => {
   const r = run(t, 'sa_arrive', {});
   if (!r) return;
-  assert.match(r.err, /escriba la hora REAL de llegada/);
+  assert.match(r.err, /escriba la llegada REAL: fecha y hora .* o, si la hora no está acreditada, solo la fecha/);
   assert.deepEqual(r.writes, []);
 });
 
@@ -93,7 +97,7 @@ test('salida: exige hora real, no anterior a la llegada ni futura; tardia con mo
   const base = { arrived: '2026-11-17 20:00', foreign: true };
   const no = run(t, 'sa_depart', base);
   if (!no) return;
-  assert.match(no.err, /escriba la hora REAL de salida/);
+  assert.match(no.err, /escriba la salida REAL/);
   assert.match(run(t, 'sa_depart', { ...base, d_in: '2026-11-17 19:00' }).err, /anterior a la llegada/);
   assert.match(run(t, 'sa_depart', { ...base, d_in: '2026-11-18 12:00' }).err, /registro tardío/);
   const ok = run(t, 'sa_depart', { ...base, d_in: '2026-11-18 14:50' });
@@ -132,4 +136,66 @@ test('manifiesto: campos de captura de solo lectura, formulario con hora real y 
   assert.match(arch, /x_arrival_input/);
   assert.match(arch, /\{\{ref:sa_fix_move\}\}/);
   assert.ok(!/'x_tra_state':/.test(code('sa_fix_move')), 'la correccion no escribe estados TRA');
+});
+
+// ---- Solo fecha (hora no acreditada): el contrato oficial (TRA check_in/check_out, SIRE fecha del movimiento) pide
+// fechas; el control interno ya no obliga a escribir una hora, pero exige la evidencia y nunca inventa la hora.
+test('llegada solo con fecha: exige evidencia; guarda la fecha, precision "fecha" y ninguna hora', (t) => {
+  const sin = run(t, 'sa_arrive', { ad_in: '2026-11-17' });
+  if (!sin) return;
+  assert.match(sin.err, /llegada solo con fecha: escriba la evidencia/);
+  assert.deepEqual(sin.writes, []);
+  const ok = run(t, 'sa_arrive', { ad_in: '2026-11-17', evidence: 'mensaje 18:18 aun en carretera; declaracion 22:46 ya hospedada' });
+  assert.equal(ok.err, null);
+  assert.equal(ok.line.x_arrival_date, '2026-11-17');
+  assert.equal(ok.line.x_arrival_precision, 'fecha');
+  assert.equal(ok.line.x_arrived_at, false, 'sin hora inventada');
+  assert.equal(ok.line.x_arrival_date_input, false);
+  assert.equal(ok.line.x_movement_evidence, false, 'la evidencia pasa a la bitacora');
+  assert.equal(ok.line.x_tra_state, 'pendiente');
+  assert.match(ok.line.x_movement_log, /llegada real FECHA 2026-11-17 \(hora no acreditada\), capturada 2026-11-18 10:00 por Recepcion Uno - evidencia: mensaje 18:18 aun en carretera; declaracion 22:46 ya hospedada$/);
+  assert.match(ok.notes[0], /hora no acreditada/);
+});
+
+test('llegada solo con fecha: rechaza fecha futura, fuera de la reserva o que contradice la hora escrita', (t) => {
+  const fut = run(t, 'sa_arrive', { ad_in: '2026-11-19', evidence: 'x' });
+  if (!fut) return;
+  assert.match(fut.err, /es futura/);
+  assert.match(run(t, 'sa_arrive', { ad_in: '2026-11-10', evidence: 'x' }).err, /fuera de las fechas/);
+  assert.match(run(t, 'sa_arrive', { ad_in: '2026-11-17', a_in: '2026-11-18 14:30' }).err, /no coincide con la fecha y hora/);
+  const both = run(t, 'sa_arrive', { ad_in: '2026-11-18', a_in: '2026-11-18 14:30' });
+  assert.equal(both.err, null);
+  assert.equal(both.line.x_arrival_precision, 'hora');
+  assert.equal(both.line.x_arrival_date, '2026-11-18');
+});
+
+test('salida solo con fecha: no anterior a la llegada, el mismo dia vale; con hora exacta sigue comparando horas', (t) => {
+  const base = { a_day: '2026-11-17', foreign: true };
+  const antes = run(t, 'sa_depart', { ...base, dd_in: '2026-11-16', evidence: 'x' });
+  if (!antes) return;
+  assert.match(antes.err, /anterior a la llegada/);
+  assert.match(run(t, 'sa_depart', { ...base, dd_in: '2026-11-18' }).err, /salida solo con fecha: escriba la evidencia/);
+  const ok = run(t, 'sa_depart', { ...base, dd_in: '2026-11-18', evidence: 'Recepcion: llave devuelta el 18' });
+  assert.equal(ok.err, null);
+  assert.equal(ok.line.x_departure_date, '2026-11-18');
+  assert.equal(ok.line.x_departure_precision, 'fecha');
+  assert.equal(ok.line.x_departed_at, false);
+  assert.equal(ok.line.x_sire_out_state, 'pendiente');
+  const mismo = run(t, 'sa_depart', { ...base, dd_in: '2026-11-17', evidence: 'x' });
+  assert.equal(mismo.err, null, 'llegada y salida el mismo dia');
+  assert.match(run(t, 'sa_depart', { arrived: '2026-11-17 20:00', d_in: '2026-11-17 19:00' }).err, /anterior a la llegada/);
+});
+
+test('correccion a solo fecha: exige motivo y evidencia, borra la hora no acreditada y deja el valor anterior', (t) => {
+  const base = { arrived: '2026-11-18 14:30', tra: 'pendiente', sire_in: 'no_aplica', log: 'previo' };
+  const sin = run(t, 'sa_fix_move', { ...base, ad_in: '2026-11-17', reason: 'la hora era la de captura' });
+  if (!sin) return;
+  assert.match(sin.err, /corrección solo con fecha: escriba la evidencia/);
+  const ok = run(t, 'sa_fix_move', { ...base, ad_in: '2026-11-17', reason: 'la hora era la de captura', evidence: 'mensaje del huesped' });
+  assert.equal(ok.err, null);
+  assert.equal(ok.line.x_arrived_at, false);
+  assert.equal(ok.line.x_arrival_date, '2026-11-17');
+  assert.equal(ok.line.x_arrival_precision, 'fecha');
+  assert.match(ok.line.x_movement_log, /CORRECCIÓN llegada 2026-11-18 09:30 -> 2026-11-17 \(solo fecha\) por Recepcion Uno - motivo: la hora era la de captura - evidencia: mensaje del huesped$/);
+  assert.ok(ok.writes.every((w) => !w.includes('x_tra_state')));
 });

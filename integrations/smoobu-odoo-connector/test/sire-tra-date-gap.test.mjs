@@ -127,11 +127,18 @@ def conv(k, v):
         return datetime.date.fromisoformat(v)
     if isinstance(v, str) and k == 'x_departed_at':
         return datetime.datetime.strptime(v, '%Y-%m-%d %H:%M:%S')
+    if isinstance(v, str) and k == 'x_departure_date':
+        return datetime.date.fromisoformat(v)
     if isinstance(v, dict):
         return Rec(v)
     return v
 class Rec:
-    def __init__(self, d): object.__setattr__(self, 'd', {k: conv(k, v) for k, v in d.items()})
+    def __init__(self, d):
+        d = dict(d)
+        if 'x_departed_at' in d and 'x_departure_date' not in d:
+            # fecha oficial = fecha de Bogota de la hora exacta (lo que hace el respaldo del delta)
+            d['x_departure_date'] = (datetime.datetime.strptime(d['x_departed_at'], '%Y-%m-%d %H:%M:%S') - datetime.timedelta(hours=5)).date().isoformat() if d['x_departed_at'] else False
+        object.__setattr__(self, 'd', {k: conv(k, v) for k, v in d.items()})
     def __getattr__(self, k): return self.d.get(k, False)
     def __getitem__(self, k): return self.d.get(k, False)
     def __setitem__(self, k, v): self.d[k] = v
@@ -206,7 +213,7 @@ test('"Aplicar intento" (Python real) copia las fechas aceptadas y exige las fec
 test('el control no puede reabrir un reenvio: solo "Registrar llegada" escribe x_tra_state de forma directa y exige que no haya llegada previa', () => {
   const writers = SERVER_ACTIONS.filter((s) => s.code.includes("'x_tra_state':")).map((s) => s.xmlid);
   assert.deepEqual(writers, ['sa_arrive']);
-  assert.match(SERVER_ACTIONS.find((s) => s.xmlid === 'sa_arrive').code, /r\.x_arrived_at:\n\s+errors\.append\('linea %s: llegada ya registrada/);
+  assert.match(SERVER_ACTIONS.find((s) => s.xmlid === 'sa_arrive').code, /r\.x_arrival_date:\n\s+errors\.append\('linea %s: llegada ya registrada/);
   // Unica automatizacion permitida sobre reservas: el puente al confirmar (`au_invite`). Corre dentro de la confirmacion:
   // no escribe en la reserva (solo crea/actualiza el registro de enlace y publica notas internas) y nunca lanza error.
   const onOrders = AUTOMATIONS.filter((a) => a.model === 'sale.order').map((a) => a.xmlid);
