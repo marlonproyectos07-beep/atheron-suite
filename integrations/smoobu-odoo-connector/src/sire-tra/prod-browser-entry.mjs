@@ -5,6 +5,7 @@ import { createBrowserOdoo } from './browser-entry.mjs';
 import { applyDelta, planDelta, revertDelta, verifyDelta } from './delta.mjs';
 import { applyMotivo, planMotivo, revertMotivo, verifyMotivo } from './delta-motivo-2026-11-26.mjs';
 import { applySire, planSire, revertSire, verifySire } from './delta-sire-2026-12-07.mjs';
+import { applyFormMap, planFormMap, revertFormMap, verifyFormMap } from './delta-form-map-2026-12-08.mjs';
 
 /**
  * Procedimiento ESPECIFICO de produccion (atheron1.odoo.com), en la sesion de administrador del navegador.
@@ -24,7 +25,7 @@ import { applySire, planSire, revertSire, verifySire } from './delta-sire-2026-1
 export function bootProduction(win, approval) {
   const db = assertProductionBrowserTarget(win.location.hostname, approval);
   const odoo = createBrowserOdoo(win.fetch.bind(win));
-  const state = { snapshot: null, plan: null, delta: null, motivo: null, sire: null, sireCatalog: null };
+  const state = { snapshot: null, plan: null, delta: null, motivo: null, sire: null, sireCatalog: null, formMap: null };
   const ownAutomation = async (xmlid) => {
     if (!AUTOMATIONS.some((a) => a.xmlid === xmlid)) throw Object.assign(new Error('NOT_OUR_AUTOMATION'), { code: 'NOT_OUR_AUTOMATION' });
     const r = await odoo.searchRead('ir.model.data', [['module', '=', NS], ['name', '=', xmlid], ['model', '=', 'base.automation']], ['res_id']);
@@ -82,6 +83,16 @@ export function bootProduction(win, approval) {
       return applySire(odoo, state.sire, { log });
     },
     verifySire: (catalog = state.sireCatalog) => verifySire(odoo, catalog),
+    /** Correccion del importador (pais/ciudad): solo el codigo de sa_map, con deriva y reversion. */
+    async planFormMap() { state.formMap = await planFormMap(odoo); return state.formMap; },
+    formMapBackup() { return state.formMap ? JSON.stringify(state.formMap.backup) : null; },
+    async applyFormMap() {
+      if (!state.snapshot) throw Object.assign(new Error('SNAPSHOT_REQUIRED'), { code: 'SNAPSHOT_REQUIRED' });
+      if (!state.formMap || state.formMap.blocked.length || !state.formMap.changes.length) throw Object.assign(new Error('CLEAN_FORM_MAP_PLAN_REQUIRED'), { code: 'CLEAN_FORM_MAP_PLAN_REQUIRED' });
+      return applyFormMap(odoo, state.formMap);
+    },
+    verifyFormMap: () => verifyFormMap(odoo),
+    revertFormMap: (backup) => revertFormMap(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
     revertSire: (backup, catalog = state.sireCatalog) => revertSire(odoo, catalog, typeof backup === 'string' ? JSON.parse(backup) : backup),
     revertDelta: (backup) => revertDelta(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
     disable: (opts = {}) => disableManifest(odoo, opts),

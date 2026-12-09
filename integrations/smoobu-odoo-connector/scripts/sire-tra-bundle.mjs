@@ -5,11 +5,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const src = new URL('../src/', import.meta.url);
-const parts = ['errors.mjs', 'sire-tra/guard.mjs', 'sire-tra/manifest.mjs', 'sire-tra/applier.mjs', 'sire-tra/delta-base-2026-11-24.mjs', 'sire-tra/delta.mjs', 'sire-tra/delta-motivo-2026-11-26.mjs', 'sire-tra/delta-sire-base-2026-12-07.mjs', 'sire-tra/delta-sire-2026-12-07.mjs', 'sire-tra/tra-emitter.mjs', 'sire-tra/browser-entry.mjs'];
+const parts = ['errors.mjs', 'sire-tra/guard.mjs', 'sire-tra/manifest.mjs', 'sire-tra/applier.mjs', 'sire-tra/delta-base-2026-11-24.mjs', 'sire-tra/delta.mjs', 'sire-tra/delta-motivo-2026-11-26.mjs', 'sire-tra/delta-sire-base-2026-12-07.mjs', 'sire-tra/delta-sire-2026-12-07.mjs', 'sire-tra/delta-form-map-base-2026-12-08.mjs', 'sire-tra/delta-form-map-2026-12-08.mjs', 'sire-tra/tra-emitter.mjs', 'sire-tra/browser-entry.mjs'];
 const body = parts.map((p) => readFileSync(new URL(p, src), 'utf8')
   .replace(/^import [^;]+;\n/gm, '')
   .replace(/^export (const|function|class|async function) /gm, '$1 ')).join('\n');
-const names = ['NS', 'MODELS', 'FIELDS', 'SERVER_ACTIONS', 'applyManifest', 'rollbackManifest', 'checkIsolation', 'emitStay', 'createTraSimulator', 'TRA_CATALOG_UNVERIFIED', 'boot', 'assertBrowserTarget', 'planDelta', 'applyDelta', 'verifyDelta', 'revertDelta', 'planMotivo', 'applyMotivo', 'verifyMotivo', 'revertMotivo', 'planSire', 'applySire', 'verifySire', 'revertSire', 'SIRE_CATALOG'];
+const names = ['NS', 'MODELS', 'FIELDS', 'SERVER_ACTIONS', 'applyManifest', 'rollbackManifest', 'checkIsolation', 'emitStay', 'createTraSimulator', 'TRA_CATALOG_UNVERIFIED', 'boot', 'assertBrowserTarget', 'planDelta', 'applyDelta', 'verifyDelta', 'revertDelta', 'planMotivo', 'applyMotivo', 'verifyMotivo', 'revertMotivo', 'planSire', 'applySire', 'verifySire', 'revertSire', 'SIRE_CATALOG', 'planFormMap', 'applyFormMap', 'verifyFormMap', 'revertFormMap'];
 // Catalogo SIRE incluido como dato. En la copia: const { odoo } = ATH_SIRE_TRA.boot(window); await ATH_SIRE_TRA.planSire(odoo, ATH_SIRE_TRA.SIRE_CATALOG) ...
 const catalog = JSON.stringify(JSON.parse(readFileSync(new URL('../sire-catalog.json', import.meta.url), 'utf8')));
 const out = `(() => {\n'use strict';\nconst SIRE_CATALOG = Object.freeze(${catalog});\n${body}\nwindow.ATH_SIRE_TRA = { ${names.join(', ')} };\n})();\n`;

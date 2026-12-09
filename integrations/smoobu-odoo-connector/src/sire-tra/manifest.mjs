@@ -323,6 +323,21 @@ def norm(text):
 # Nombres que corresponden a mas de un pais: nunca se infieren (Recepcion elige con el huesped).
 AMBIGUOUS = {'congo', 'guinea', 'corea', 'korea', 'sudan', 'samoa', 'islas virgenes', 'virgin islands', 'macedonia'}
 ALIAS = {'eeuu': 'US', 'ee uu': 'US', 'usa': 'US', 'estados unidos de america': 'US', 'united states of america': 'US', 'reino unido': 'GB', 'uk': 'GB'}
+# Gentilicios inequivocos -> pais (ISO). Se usan cuando el texto no es un nombre ni un codigo de pais (p. ej.
+# 'Colombiana' en la nacionalidad). Los ambiguos (coreana, congolena, guineana...) no estan: quedan para revision.
+DEMONYM = {'colombiana': 'CO', 'colombiano': 'CO', 'venezolana': 'VE', 'venezolano': 'VE', 'ecuatoriana': 'EC', 'ecuatoriano': 'EC',
+    'peruana': 'PE', 'peruano': 'PE', 'mexicana': 'MX', 'mexicano': 'MX', 'argentino': 'AR', 'chilena': 'CL', 'chileno': 'CL',
+    'boliviana': 'BO', 'boliviano': 'BO', 'paraguaya': 'PY', 'paraguayo': 'PY', 'uruguaya': 'UY', 'uruguayo': 'UY',
+    'brasilena': 'BR', 'brasileno': 'BR', 'brasilera': 'BR', 'brasilero': 'BR', 'panamena': 'PA', 'panameno': 'PA',
+    'costarricense': 'CR', 'cubana': 'CU', 'cubano': 'CU', 'dominicana': 'DO', 'dominicano': 'DO', 'puertorriquena': 'PR',
+    'puertorriqueno': 'PR', 'guatemalteca': 'GT', 'guatemalteco': 'GT', 'hondurena': 'HN', 'hondureno': 'HN',
+    'salvadorena': 'SV', 'salvadoreno': 'SV', 'nicaraguense': 'NI', 'estadounidense': 'US', 'canadiense': 'CA',
+    'espanola': 'ES', 'espanol': 'ES', 'francesa': 'FR', 'frances': 'FR', 'alemana': 'DE', 'aleman': 'DE', 'italiana': 'IT',
+    'italiano': 'IT', 'portuguesa': 'PT', 'portugues': 'PT', 'neerlandesa': 'NL', 'neerlandes': 'NL', 'holandesa': 'NL',
+    'holandes': 'NL', 'britanica': 'GB', 'britanico': 'GB', 'suizo': 'CH', 'belga': 'BE', 'austriaca': 'AT', 'austriaco': 'AT',
+    'sueca': 'SE', 'sueco': 'SE', 'noruego': 'NO', 'danesa': 'DK', 'danes': 'DK', 'irlandesa': 'IE', 'irlandes': 'IE',
+    'polaca': 'PL', 'polaco': 'PL', 'rusa': 'RU', 'ruso': 'RU', 'chino': 'CN', 'japonesa': 'JP', 'japones': 'JP',
+    'australiana': 'AU', 'australiano': 'AU', 'israeli': 'IL', 'turca': 'TR', 'turco': 'TR'}
 INDEX = {}
 for lang in ('es_419', 'en_US'):
     for c in env['res.country'].with_context(lang=lang).search([]):
@@ -330,22 +345,63 @@ for lang in ('es_419', 'en_US'):
             if k:
                 INDEX.setdefault(k, set()).add(c.id)
 
-def country(text):
+def lookup_country(text):
+    # (id, via): via = 'nombre' (nombre o codigo ISO), 'alias' o 'gentilicio'. Ambiguo o desconocido: (False, None).
     k = norm(text)
-    if not k:
-        return False
-    if k in AMBIGUOUS:
-        return False
+    if not k or k in AMBIGUOUS:
+        return False, None
     if k in ALIAS:
-        return env['res.country'].search([('code', '=', ALIAS[k])], limit=1).id or False
+        return env['res.country'].search([('code', '=', ALIAS[k])], limit=1).id or False, 'alias'
     found = INDEX.get(k) or set()
-    return list(found)[0] if len(found) == 1 else False
+    if len(found) == 1:
+        return list(found)[0], 'nombre'
+    if not found and k in DEMONYM:
+        return env['res.country'].search([('code', '=', DEMONYM[k])], limit=1).id or False, 'gentilicio'
+    return False, None
 
-def city(name):
-    name = clean(name)
+def country(text):
+    return lookup_country(text)[0]
+
+# Ciudades (res.city): sin tildes y SOLO dentro del pais declarado en el mismo bloque (residencia o procedencia). Nunca
+# se elige entre varias ni se toma un pais por ciudad: si no hay una sola coincidencia, queda vacia para revision y el
+# texto original sigue en x_residence_text / x_origin_text y en la copia de respuestas.
+def city_key(name):
+    k = norm(name)
+    for suffix in (' distrito capital', ' dc', ' d c'):
+        if k.endswith(suffix):
+            k = k[:-len(suffix)].strip()
+    return k
+
+CITY_INDEX = {}
+for c in env['res.city'].search([]):
+    CITY_INDEX.setdefault(city_key(c.name), []).append(c)
+
+def city(text, country_id, label):
+    raw = clean(text)
+    if not raw:
+        return False, None
+    parts = raw.replace('(', ',').replace(')', ' ').replace(' - ', ',').replace('/', ',').split(',')
+    name = city_key(parts[0])
+    dept = city_key(parts[1]) if len(parts) > 1 else ''
     if not name:
-        return False
-    return env['res.city'].search([('name', '=ilike', name)], limit=1).id or False
+        return False, 'no se reconoció la %s (%s)' % (label, raw[:40])
+    as_country = lookup_country(parts[0])[0]
+    if as_country and not dept and (not country_id or as_country == country_id):
+        return False, 'en la %s se indicó un país (%s), no una ciudad' % (label, raw[:40])
+    cands = CITY_INDEX.get(name) or []
+    if country_id:
+        cands = [c for c in cands if not c.country_id or c.country_id.id == country_id]
+    if dept:
+        cands = [c for c in cands if c.state_id and city_key(c.state_id.name) == dept]
+    ids = []
+    for c in cands:
+        if c.id not in ids:
+            ids.append(c.id)
+    if len(ids) == 1:
+        return ids[0], None
+    if not ids:
+        return False, 'no se reconoció la %s (%s)' % (label, raw[:40])
+    return False, '%s ambigua (%s): %s coincidencias; indique el departamento' % (label, raw[:40], len(ids))
 
 def gtype(b):
     if not b:
@@ -368,7 +424,16 @@ def parse(ui):
             v[k] = clean(l.value_char_box)
     n = int(v.get('p_companions') or 0)
     consent = v.get('p_consent') == 'Sí, autorizo'
-    common = {'x_residence_city_id': city(v.get('p_res_city')), 'x_residence_text': v.get('p_res_city') or False, 'x_residence_country_id': country(v.get('p_res_country')), 'x_origin_city_id': city(v.get('p_origin_city')), 'x_origin_text': v.get('p_origin_city') or False, 'x_origin_country_id': country(v.get('p_origin_country')), 'x_destination_text': v.get('p_dest') or False, 'x_destination_country_id': country(v.get('p_dest_country')), 'x_travel_reason': v.get('p_reason') or False, 'x_consent': consent, 'x_consent_at': now if consent else False, 'x_data_state': 'recibido', 'x_data_source': 'formulario', 'x_user_input_id': ui.id}
+    res_country, res_via = lookup_country(v.get('p_res_country'))
+    org_country, org_via = lookup_country(v.get('p_origin_country'))
+    dst_country, dst_via = lookup_country(v.get('p_dest_country'))
+    res_city, res_note = city(v.get('p_res_city'), res_country, 'ciudad de residencia')
+    org_city, org_note = city(v.get('p_origin_city'), org_country, 'ciudad de procedencia')
+    stay_notes = [x for x in (res_note, org_note) if x]
+    for key, via, label in (('p_res_country', res_via, 'país de residencia'), ('p_origin_country', org_via, 'país de procedencia'), ('p_dest_country', dst_via, 'país de destino')):
+        if via == 'gentilicio':
+            stay_notes.append('%s tomado del gentilicio (%s)' % (label, clean(v.get(key))[:40]))
+    common = {'x_residence_city_id': res_city, 'x_residence_text': v.get('p_res_city') or False, 'x_residence_country_id': res_country, 'x_origin_city_id': org_city, 'x_origin_text': v.get('p_origin_city') or False, 'x_origin_country_id': org_country, 'x_destination_text': v.get('p_dest') or False, 'x_destination_country_id': dst_country, 'x_travel_reason': v.get('p_reason') or False, 'x_consent': consent, 'x_consent_at': now if consent else False, 'x_data_state': 'recibido', 'x_data_source': 'formulario', 'x_user_input_id': ui.id}
     out = []
     for i in range(0, n + 1):
         p = 'p_' if i == 0 else 'c%s_' % i
@@ -378,7 +443,7 @@ def parse(ui):
         vals = dict(common)
         vals.update({'x_is_main': i == 0, 'x_doc_type_id': dt.id or False, 'x_identity_number': num or False, 'x_given_names': v.get(p + 'given') or False, 'x_surname_1': v.get(p + 'surname1') or False, 'x_surname_2': v.get(p + 'surname2') or False, 'x_nationality': country(v.get(p + 'nationality')), 'x_birth_date': v.get(p + 'birth') or False, 'x_guest_type': gtype(v.get(p + 'birth'))})
         vals['x_name'] = clean('%s %s %s' % (vals['x_given_names'] or '', vals['x_surname_1'] or '', vals['x_surname_2'] or ''))
-        notes = []
+        notes = list(stay_notes)
         for key, field, label in ((p + 'nationality', 'x_nationality', 'nacionalidad'), ('p_res_country', 'x_residence_country_id', 'país de residencia'), ('p_origin_country', 'x_origin_country_id', 'país de procedencia'), ('p_dest_country', 'x_destination_country_id', 'país de destino')):
             if v.get(key) and not vals[field]:
                 notes.append('no se reconoció %s (%s)' % (label, clean(v.get(key))[:40]))
