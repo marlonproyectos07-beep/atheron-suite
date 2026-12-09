@@ -15,7 +15,13 @@ const OPEN = { TRA_ENABLED: 'yes-real', TRA_TOKEN: 'token-sintetico' };
 const NOW = () => Date.UTC(2026, 10, 19, 22, 0, 0); // 19/11/2026 17:00 en Bogota, despues del check-out
 export const paid = (order, extra = {}) => ({ id: 100 + order, x_sale_order_id: [order, `P${order}`], x_state: 'confirmado', x_amount: 65000, x_currency_id: [8, 'COP'], x_cutoff_date: '2026-11-19', x_evidence_kind: 'comprobante_pago', x_evidence_ref: `REF-${order}`, x_evidence_name: 'comprobante.pdf', x_excludes_taxes: true, x_covers_all_guests: true, x_confirmed_by: [2, 'u'], x_confirmed_at: '2026-11-19 18:00:00', write_date: '2026-11-19 18:00:00', ...extra });
 
-export const g = (id, order, main, extra = {}) => ({ id, x_sale_order_id: [order, `P${order}`], x_establishment_id: [1, 'E'], x_is_main: main, x_doc_type_id: [5, 'CC'], x_identity_number: `9${order}${id}`, x_given_names: `Nombre${order}`, x_surname_1: 'Apellido', x_surname_2: false, x_residence_city_id: [1, 'CIUDAD'], x_residence_text: false, x_origin_city_id: [2, 'ORIGEN'], x_origin_text: false, x_travel_reason: 'Vacaciones', x_tra_room: String(200 + order), x_arrived_at: '2026-11-18 20:00:00', x_departed_at: '2026-11-19 15:00:00', x_tra_state: 'pendiente', x_tra_external_id: false, x_data_state: 'validado', ...extra });
+export const g = (id, order, main, extra = {}) => ({ id, x_sale_order_id: [order, `P${order}`], x_establishment_id: [1, 'E'], x_is_main: main, x_doc_type_id: [5, 'CC'], x_identity_number: `9${order}${id}`, x_given_names: `Nombre${order}`, x_surname_1: 'Apellido', x_surname_2: false, x_residence_city_id: [1, 'CIUDAD'], x_residence_text: false, x_origin_city_id: [2, 'ORIGEN'], x_origin_text: false, x_travel_reason: 'Vacaciones', x_tra_room: String(200 + order), x_arrived_at: '2026-11-18 20:00:00', x_departed_at: '2026-11-19 15:00:00', x_tra_state: 'pendiente', x_tra_external_id: false, x_data_state: 'validado', ...extra, ...withDates(extra) });
+const bogDay = (s) => (s ? new Date(Date.parse(s.replace(' ', 'T') + 'Z') - 5 * 3600e3).toISOString().slice(0, 10) : false);
+function withDates(extra) {
+  const a = 'x_arrived_at' in extra ? extra.x_arrived_at : '2026-11-18 20:00:00';
+  const d = 'x_departed_at' in extra ? extra.x_departed_at : '2026-11-19 15:00:00';
+  return { x_arrival_date: 'x_arrival_date' in extra ? extra.x_arrival_date : bogDay(a), x_departure_date: 'x_departure_date' in extra ? extra.x_departure_date : bogDay(d) };
+}
 
 /** Odoo falso que respeta los dominios y cuenta lecturas y escrituras. */
 export function fakeOdoo({ lines = [], orders = {}, amounts = [], est = EST } = {}) {
@@ -262,7 +268,7 @@ test('antes del check-out: cero envios en manual y programado (falte la salida d
   const hl = harness({ lines: [g(1, 1, true, { x_departed_at: false }), g(3, 2, true)], amounts: [paid(1), paid(2)] });
   const rl = await run(hl, false, { TRA_TRIGGER: 'schedule' });
   assert.deepEqual(rl.out.orders_with_pending_tra, [2]);
-  assert.ok(hl.odoo.calls.reads.find((x) => x.model === 'x_guests_line').domain.some(([f, op, v]) => f === 'x_departed_at' && op === '!=' && v === false));
+  assert.ok(hl.odoo.calls.reads.find((x) => x.model === 'x_guests_line').domain.some(([f, op, v]) => f === 'x_departure_date' && op === '!=' && v === false));
 });
 
 test('programado: se detiene en la primera estancia con una peticion fallida; las demas no se tocan', async () => {
@@ -314,4 +320,15 @@ test('script real (scripts/tra-emit.mjs): rechazos sin ninguna peticion de red',
     assert.equal(JSON.parse(p.stdout.trim().split('\n').pop()).code, code);
   }
   assert.equal(existsSync(netLog) ? readFileSync(netLog, 'utf8') : '', '', 'ninguna peticion de red (ni Odoo ni MinCIT)');
+});
+
+// ---- Solo fecha: TRA pide check_in/check_out como fechas. Una ficha con fecha real y sin hora acreditada se reporta
+// con esas fechas; sin fecha de salida, nada se envia (envio al check-out).
+import { arrivalDay, departureDay, stayDeparture } from '../src/sire-tra/tra-emitter.mjs';
+test('fechas oficiales: la fecha real manda; sin ella, la fecha de Bogota de la hora exacta; nunca se inventa', () => {
+  assert.equal(arrivalDay({ x_arrival_date: '2026-12-07', x_arrived_at: false }), '2026-12-07');
+  assert.equal(departureDay({ x_departure_date: false, x_departed_at: '2026-12-09 04:30:00' }), '2026-12-08', '23:30 Bogota del 8');
+  assert.ok(!departureDay({ x_departure_date: false, x_departed_at: false }), 'sin fecha ni hora: vacio');
+  assert.equal(stayDeparture([{ x_departure_date: '2026-12-08' }, { x_departure_date: false, x_departed_at: '2026-12-09 15:00:00' }]), '2026-12-09');
+  assert.equal(stayDeparture([{ x_departure_date: '2026-12-08' }, { x_departure_date: false, x_departed_at: false }]), null, 'falta una salida: no se reporta');
 });

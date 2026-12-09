@@ -87,6 +87,16 @@ export const FIELDS = [
   ['x_guests_line', 'x_establishment_id', 'many2one', 'Establecimiento', { relation: 'x_establishment' }],
   ['x_guests_line', 'x_arrived_at', 'datetime', 'Llegada real', {}],
   ['x_guests_line', 'x_departed_at', 'datetime', 'Salida real', {}],
+  // Fecha OFICIAL del movimiento: TRA (check_in/check_out) y SIRE (fecha del movimiento) piden solo la fecha. La hora
+  // exacta (x_arrived_at / x_departed_at) es opcional: si no esta acreditada queda vacia y la precision dice "Solo fecha".
+  // La evidencia (fuente, o intervalo conocido) es obligatoria para registrar solo la fecha. Nunca se inventa la hora.
+  ['x_guests_line', 'x_arrival_date', 'date', 'Fecha real de llegada', {}],
+  ['x_guests_line', 'x_departure_date', 'date', 'Fecha real de salida', {}],
+  ['x_guests_line', 'x_arrival_precision', 'selection', 'Precisión de la llegada', { selection: sel(['hora', 'Fecha y hora acreditadas'], ['fecha', 'Solo fecha (hora no acreditada)']) }],
+  ['x_guests_line', 'x_departure_precision', 'selection', 'Precisión de la salida', { selection: sel(['hora', 'Fecha y hora acreditadas'], ['fecha', 'Solo fecha (hora no acreditada)']) }],
+  ['x_guests_line', 'x_arrival_date_input', 'date', 'Fecha real de llegada sin hora (a registrar)', {}],
+  ['x_guests_line', 'x_departure_date_input', 'date', 'Fecha real de salida sin hora (a registrar)', {}],
+  ['x_guests_line', 'x_movement_evidence', 'char', 'Evidencia del movimiento (fuente o intervalo)', {}],
   // Registro tardio: la hora REAL del movimiento la escribe Recepcion; la hora y el usuario de CAPTURA los pone Odoo.
   ['x_guests_line', 'x_arrival_input', 'datetime', 'Hora real de llegada (a registrar)', {}],
   ['x_guests_line', 'x_departure_input', 'datetime', 'Hora real de salida (a registrar)', {}],
@@ -108,7 +118,7 @@ export const FIELDS = [
   // fechas que TRA acepto (copia al momento de la aceptacion; solo lectura) y discrepancia con la estancia posterior
   ['x_guests_line', 'x_tra_rep_checkin', 'date', 'TRA: check-in aceptado', { readonly: true }],
   ['x_guests_line', 'x_tra_rep_checkout', 'date', 'TRA: check-out aceptado', { readonly: true }],
-  ['x_guests_line', 'x_date_gap', 'selection', 'Discrepancia de fechas', { selection: sel(['prorroga', 'Prórroga'], ['anticipada', 'Salida anticipada']), store: true, readonly: true, depends: 'x_tra_state,x_tra_rep_checkout,x_departed_at,x_sale_order_id.x_checkout', compute: "for r in self:\n    gap = False\n    rep = r.x_tra_rep_checkout\n    if r.x_tra_state == 'aceptado' and rep:\n        d = r.x_departed_at\n        if d:\n            day = d.date()\n            cur = day if d.hour >= 5 else day.fromordinal(day.toordinal() - 1)\n        else:\n            cur = r.x_sale_order_id.x_checkout\n        if cur and cur > rep:\n            gap = 'prorroga'\n        elif cur and cur < rep:\n            gap = 'anticipada'\n    r['x_date_gap'] = gap" }],
+  ['x_guests_line', 'x_date_gap', 'selection', 'Discrepancia de fechas', { selection: sel(['prorroga', 'Prórroga'], ['anticipada', 'Salida anticipada']), store: true, readonly: true, depends: 'x_tra_state,x_tra_rep_checkout,x_departure_date,x_sale_order_id.x_checkout', compute: "for r in self:\n    gap = False\n    rep = r.x_tra_rep_checkout\n    if r.x_tra_state == 'aceptado' and rep:\n        cur = r.x_departure_date or r.x_sale_order_id.x_checkout\n        if cur and cur > rep:\n            gap = 'prorroga'\n        elif cur and cur < rep:\n            gap = 'anticipada'\n    r['x_date_gap'] = gap" }],
   ['x_guests_line', 'x_order_checkin', 'date', 'Check-in previsto', { related: 'x_sale_order_id.x_checkin', readonly: true }],
   ['x_guests_line', 'x_order_checkout', 'date', 'Check-out previsto', { related: 'x_sale_order_id.x_checkout', readonly: true }],
   // --- intentos: solo crear y leer (ACL); la evidencia se adjunta al crear ---
@@ -534,7 +544,7 @@ for r in records:
 const PY_REJECT = String.raw`if not records:
     raise UserError('Seleccione al menos un registro.')
 for r in records:
-    if r.x_arrived_at:
+    if r.x_arrival_date:
         raise UserError('No se puede invalidar: la llegada ya fue registrada (linea %s).' % r.id)
 records.write({'x_data_state': 'rechazado'})`;
 
@@ -545,12 +555,19 @@ records.write({'x_data_state': 'rechazado'})`;
 const PY_MOVE_LIB = String.raw`now = datetime.datetime.now()
 LATE = datetime.timedelta(hours=1)
 SLACK = datetime.timedelta(minutes=5)
+today = (now - datetime.timedelta(hours=5)).date()
 
 def bog(dt):
     return (dt - datetime.timedelta(hours=5)).strftime('%Y-%m-%d %H:%M') if dt else '-'
 
 def reason_of(r):
     return ' '.join(('%s' % (r.x_movement_reason or '')).split())
+
+def evidence_of(r):
+    return ' '.join(('%s' % (r.x_movement_evidence or '')).split())
+
+def bogday(dt):
+    return (dt - datetime.timedelta(hours=5)).date()
 
 def log_line(r, text):
     entry = '%s | %s | %s' % (bog(now), env.user.name, text)
@@ -565,53 +582,81 @@ const PY_ARRIVE = PY_MOVE_LIB + String.raw`if not records:
 errors = []
 for r in records:
     o = r.x_sale_order_id
-    when = r.x_arrival_input
+    when, day = r.x_arrival_input, r.x_arrival_date_input
+    if when:
+        day = bogday(when)
     if r.x_data_state != 'validado':
         errors.append('linea %s: datos no validados' % r.id)
-    elif r.x_arrived_at:
-        errors.append('linea %s: llegada ya registrada (para cambiarla use «Corregir hora de llegada/salida»)' % r.id)
+    elif r.x_arrival_date:
+        errors.append('linea %s: llegada ya registrada (para cambiarla use «Corregir llegada/salida»)' % r.id)
     elif o.state != 'sale' or o.x_reservation_status in ('cancelled', 'no_show'):
         errors.append('linea %s: reserva no confirmada, cancelada o no-show' % r.id)
-    elif not when:
-        errors.append('linea %s: escriba la hora REAL de llegada (campo «Hora real de llegada»); no se usa la hora actual por defecto' % r.id)
-    elif when > now + SLACK:
-        errors.append('linea %s: la hora real de llegada (%s) es futura' % (r.id, bog(when)))
-    elif not (o.x_checkin and o.x_checkout and o.x_checkin - datetime.timedelta(days=1) <= (when - datetime.timedelta(hours=5)).date() <= o.x_checkout):
-        errors.append('linea %s: la llegada real (%s) está fuera de las fechas de la reserva %s' % (r.id, bog(when), o.name))
-    elif now - when > LATE and not reason_of(r):
+    elif not day:
+        errors.append('linea %s: escriba la llegada REAL: fecha y hora en «Hora real de llegada» o, si la hora no está acreditada, solo la fecha en «Fecha real de llegada sin hora» con su evidencia; no se usa la fecha ni la hora actual por defecto' % r.id)
+    elif when and r.x_arrival_date_input and r.x_arrival_date_input != day:
+        errors.append('linea %s: la fecha sin hora (%s) no coincide con la fecha y hora de llegada (%s)' % (r.id, r.x_arrival_date_input, bog(when)))
+    elif (when and when > now + SLACK) or day > today:
+        errors.append('linea %s: la llegada real (%s) es futura' % (r.id, bog(when) if when else day))
+    elif not (o.x_checkin and o.x_checkout and o.x_checkin - datetime.timedelta(days=1) <= day <= o.x_checkout):
+        errors.append('linea %s: la llegada real (%s) está fuera de las fechas de la reserva %s' % (r.id, bog(when) if when else day, o.name))
+    elif not when and not evidence_of(r):
+        errors.append('linea %s: llegada solo con fecha: escriba la evidencia (fuente o intervalo conocido) en «Evidencia del movimiento»' % r.id)
+    elif when and now - when > LATE and not reason_of(r):
         errors.append('linea %s: registro tardío (llegada %s, captura %s): escriba el motivo' % (r.id, bog(when), bog(now)))
 if errors:
     raise UserError('No se registró ninguna llegada.\n' + '\n'.join(errors))
 for r in records:
-    when = r.x_arrival_input
-    late = now - when > LATE
-    text = 'llegada real %s (hora Bogotá), capturada %s por %s%s' % (bog(when), bog(now), env.user.name, (' - registro tardío: %s' % reason_of(r)) if late else '')
+    when, day = r.x_arrival_input, r.x_arrival_date_input
+    ev = evidence_of(r)
+    if when:
+        day = bogday(when)
+        late = now - when > LATE
+        text = 'llegada real %s (hora Bogotá), capturada %s por %s%s%s' % (bog(when), bog(now), env.user.name, (' - registro tardío: %s' % reason_of(r)) if late else '', (' - evidencia: %s' % ev) if ev else '')
+        vals = {'x_arrived_at': when, 'x_arrival_date': day, 'x_arrival_precision': 'hora'}
+    else:
+        text = 'llegada real FECHA %s (hora no acreditada), capturada %s por %s - evidencia: %s' % (day, bog(now), env.user.name, ev)
+        vals = {'x_arrived_at': False, 'x_arrival_date': day, 'x_arrival_precision': 'fecha'}
     tra = 'pendiente' if r.x_establishment_id.x_tra_mode in ('manual', 'api') else 'no_aplica'
-    r.write({'x_arrived_at': when, 'x_arrival_captured_at': now, 'x_arrival_captured_by': env.user.id, 'x_arrival_input': False, 'x_movement_reason': False, 'x_movement_log': log_line(r, text), 'x_sire_in_state': 'pendiente' if r.x_is_foreign else 'no_aplica', 'x_sire_out_state': 'no_aplica', 'x_tra_state': tra})
+    vals.update({'x_arrival_captured_at': now, 'x_arrival_captured_by': env.user.id, 'x_arrival_input': False, 'x_arrival_date_input': False, 'x_movement_reason': False, 'x_movement_evidence': False, 'x_movement_log': log_line(r, text), 'x_sire_in_state': 'pendiente' if r.x_is_foreign else 'no_aplica', 'x_sire_out_state': 'no_aplica', 'x_tra_state': tra})
+    r.write(vals)
     note(r, text)`;
 
 const PY_DEPART = PY_MOVE_LIB + String.raw`if not records:
     raise UserError('Seleccione al menos un registro.')
 errors = []
 for r in records:
-    when = r.x_departure_input
-    if not r.x_arrived_at or r.x_departed_at:
+    when, day = r.x_departure_input, r.x_departure_date_input
+    if when:
+        day = bogday(when)
+    if not r.x_arrival_date or r.x_departure_date:
         errors.append('linea %s: sin llegada o ya con salida' % r.id)
-    elif not when:
-        errors.append('linea %s: escriba la hora REAL de salida (campo «Hora real de salida»); no se usa la hora actual por defecto' % r.id)
-    elif when > now + SLACK:
-        errors.append('linea %s: la hora real de salida (%s) es futura' % (r.id, bog(when)))
-    elif when < r.x_arrived_at:
-        errors.append('linea %s: la salida (%s) es anterior a la llegada (%s)' % (r.id, bog(when), bog(r.x_arrived_at)))
-    elif now - when > LATE and not reason_of(r):
+    elif not day:
+        errors.append('linea %s: escriba la salida REAL: fecha y hora en «Hora real de salida» o, si la hora no está acreditada, solo la fecha en «Fecha real de salida sin hora» con su evidencia; no se usa la fecha ni la hora actual por defecto' % r.id)
+    elif when and r.x_departure_date_input and r.x_departure_date_input != day:
+        errors.append('linea %s: la fecha sin hora (%s) no coincide con la fecha y hora de salida (%s)' % (r.id, r.x_departure_date_input, bog(when)))
+    elif (when and when > now + SLACK) or day > today:
+        errors.append('linea %s: la salida real (%s) es futura' % (r.id, bog(when) if when else day))
+    elif day < r.x_arrival_date or (when and r.x_arrived_at and when < r.x_arrived_at):
+        errors.append('linea %s: la salida (%s) es anterior a la llegada (%s)' % (r.id, bog(when) if when else day, bog(r.x_arrived_at) if r.x_arrived_at else r.x_arrival_date))
+    elif not when and not evidence_of(r):
+        errors.append('linea %s: salida solo con fecha: escriba la evidencia (fuente o intervalo conocido) en «Evidencia del movimiento»' % r.id)
+    elif when and now - when > LATE and not reason_of(r):
         errors.append('linea %s: registro tardío (salida %s, captura %s): escriba el motivo' % (r.id, bog(when), bog(now)))
 if errors:
     raise UserError('Salida no registrada.\n' + '\n'.join(errors))
 for r in records:
-    when = r.x_departure_input
-    late = now - when > LATE
-    text = 'salida real %s (hora Bogotá), capturada %s por %s%s' % (bog(when), bog(now), env.user.name, (' - registro tardío: %s' % reason_of(r)) if late else '')
-    r.write({'x_departed_at': when, 'x_departure_captured_at': now, 'x_departure_captured_by': env.user.id, 'x_departure_input': False, 'x_movement_reason': False, 'x_movement_log': log_line(r, text), 'x_sire_out_state': 'pendiente' if r.x_is_foreign else 'no_aplica'})
+    when, day = r.x_departure_input, r.x_departure_date_input
+    ev = evidence_of(r)
+    if when:
+        day = bogday(when)
+        late = now - when > LATE
+        text = 'salida real %s (hora Bogotá), capturada %s por %s%s%s' % (bog(when), bog(now), env.user.name, (' - registro tardío: %s' % reason_of(r)) if late else '', (' - evidencia: %s' % ev) if ev else '')
+        vals = {'x_departed_at': when, 'x_departure_date': day, 'x_departure_precision': 'hora'}
+    else:
+        text = 'salida real FECHA %s (hora no acreditada), capturada %s por %s - evidencia: %s' % (day, bog(now), env.user.name, ev)
+        vals = {'x_departed_at': False, 'x_departure_date': day, 'x_departure_precision': 'fecha'}
+    vals.update({'x_departure_captured_at': now, 'x_departure_captured_by': env.user.id, 'x_departure_input': False, 'x_departure_date_input': False, 'x_movement_reason': False, 'x_movement_evidence': False, 'x_movement_log': log_line(r, text), 'x_sire_out_state': 'pendiente' if r.x_is_foreign else 'no_aplica'})
+    r.write(vals)
     note(r, text)`;
 
 // Correccion explicita de una hora ya registrada: motivo obligatorio, valor anterior en bitacora y nota; nunca toca estados
@@ -620,42 +665,61 @@ const PY_FIX_MOVE = PY_MOVE_LIB + String.raw`if not records:
     raise UserError('Seleccione al menos un registro.')
 SENT = ('en_envio', 'enviado', 'aceptado', 'incierto')
 errors = []
-plan = []
 for r in records:
-    a, d = r.x_arrival_input, r.x_departure_input
-    if not a and not d:
-        errors.append('linea %s: escriba la hora corregida en «Hora real de llegada» o «Hora real de salida»' % r.id)
+    a, ad, d, dd = r.x_arrival_input, r.x_arrival_date_input, r.x_departure_input, r.x_departure_date_input
+    if a:
+        ad = bogday(a) if not ad or ad == bogday(a) else 'x'
+    if d:
+        dd = bogday(d) if not dd or dd == bogday(d) else 'x'
+    if not ad and not dd:
+        errors.append('linea %s: escriba la llegada o la salida corregida (fecha y hora, o solo fecha con evidencia)' % r.id)
+        continue
+    if ad == 'x' or dd == 'x':
+        errors.append('linea %s: la fecha sin hora no coincide con la fecha y hora escritas' % r.id)
         continue
     if not reason_of(r):
         errors.append('linea %s: escriba el motivo de la corrección' % r.id)
         continue
-    if a:
-        if not r.x_arrived_at:
+    if ((ad and not a) or (dd and not d)) and not evidence_of(r):
+        errors.append('linea %s: corrección solo con fecha: escriba la evidencia en «Evidencia del movimiento»' % r.id)
+        continue
+    new_ad = ad or r.x_arrival_date
+    if ad:
+        if not r.x_arrival_date:
             errors.append('linea %s: no hay llegada que corregir (use «Registrar llegada real»)' % r.id)
         elif r.x_tra_state in SENT or r.x_sire_in_state in SENT:
             errors.append('linea %s: la llegada ya está en reporte (TRA %s / SIRE %s): no se corrige aquí' % (r.id, r.x_tra_state, r.x_sire_in_state))
-        elif a > now + SLACK or (r.x_departed_at and a > r.x_departed_at):
-            errors.append('linea %s: hora de llegada corregida no válida (%s)' % (r.id, bog(a)))
-    if d:
-        if not r.x_departed_at:
+        elif (a and a > now + SLACK) or ad > today or (r.x_departure_date and not dd and ad > r.x_departure_date):
+            errors.append('linea %s: llegada corregida no válida (%s)' % (r.id, bog(a) if a else ad))
+    if dd:
+        if not r.x_departure_date:
             errors.append('linea %s: no hay salida que corregir (use «Registrar salida real»)' % r.id)
         elif r.x_sire_out_state in SENT:
             errors.append('linea %s: la salida ya está en reporte SIRE (%s): no se corrige aquí' % (r.id, r.x_sire_out_state))
-        elif d > now + SLACK or d < (a or r.x_arrived_at):
-            errors.append('linea %s: hora de salida corregida no válida (%s)' % (r.id, bog(d)))
+        elif (d and d > now + SLACK) or dd > today or dd < new_ad or (d and (a or r.x_arrived_at)) and d < (a or r.x_arrived_at):
+            errors.append('linea %s: salida corregida no válida (%s)' % (r.id, bog(d) if d else dd))
 if errors:
-    raise UserError('No se corrigió ninguna hora.\n' + '\n'.join(errors))
+    raise UserError('No se corrigió ninguna llegada ni salida.\n' + '\n'.join(errors))
 for r in records:
-    a, d = r.x_arrival_input, r.x_departure_input
-    vals = {'x_arrival_input': False, 'x_departure_input': False, 'x_movement_reason': False}
+    a, ad, d, dd = r.x_arrival_input, r.x_arrival_date_input, r.x_departure_input, r.x_departure_date_input
+    vals = {'x_arrival_input': False, 'x_departure_input': False, 'x_arrival_date_input': False, 'x_departure_date_input': False, 'x_movement_reason': False, 'x_movement_evidence': False}
     parts = []
+    old_a = bog(r.x_arrived_at) if r.x_arrived_at else '%s (solo fecha)' % r.x_arrival_date
+    old_d = bog(r.x_departed_at) if r.x_departed_at else '%s (solo fecha)' % r.x_departure_date
     if a:
-        parts.append('llegada %s -> %s' % (bog(r.x_arrived_at), bog(a)))
-        vals['x_arrived_at'] = a
+        parts.append('llegada %s -> %s' % (old_a, bog(a)))
+        vals.update({'x_arrived_at': a, 'x_arrival_date': bogday(a), 'x_arrival_precision': 'hora'})
+    elif ad:
+        parts.append('llegada %s -> %s (solo fecha)' % (old_a, ad))
+        vals.update({'x_arrived_at': False, 'x_arrival_date': ad, 'x_arrival_precision': 'fecha'})
     if d:
-        parts.append('salida %s -> %s' % (bog(r.x_departed_at), bog(d)))
-        vals['x_departed_at'] = d
-    text = 'CORRECCIÓN %s por %s - motivo: %s' % ('; '.join(parts), env.user.name, reason_of(r))
+        parts.append('salida %s -> %s' % (old_d, bog(d)))
+        vals.update({'x_departed_at': d, 'x_departure_date': bogday(d), 'x_departure_precision': 'hora'})
+    elif dd:
+        parts.append('salida %s -> %s (solo fecha)' % (old_d, dd))
+        vals.update({'x_departed_at': False, 'x_departure_date': dd, 'x_departure_precision': 'fecha'})
+    ev = evidence_of(r)
+    text = 'CORRECCIÓN %s por %s - motivo: %s%s' % ('; '.join(parts), env.user.name, reason_of(r), (' - evidencia: %s' % ev) if ev else '')
     vals['x_movement_log'] = log_line(r, text)
     r.write(vals)
     note(r, text)`;
@@ -669,7 +733,7 @@ f = F[system]
 claimed = []
 for r in records:
     r.write({'x_lock_rev': (r.x_lock_rev or 0) + 1})
-    ok = r[f] == 'pendiente' and bool(r.x_arrived_at)
+    ok = r[f] == 'pendiente' and bool(r.x_arrival_date)
     if ok and system == 'tra' and not r.x_is_main:
         main = r.x_sale_order_id.x_guest_line_ids.filtered(lambda x: x.x_is_main)
         ok = bool(main) and main[0].x_tra_state == 'aceptado' and bool(main[0].x_tra_external_id)
@@ -730,13 +794,13 @@ for r in lines:
         errs.append('linea %s: no es extranjero' % r.id)
         continue
     if r.x_sire_in_state == 'pendiente':
-        mov, when, f = est.x_sire_move_in_code, r.x_arrived_at, 'x_sire_in_state'
+        mov, day, f = est.x_sire_move_in_code, r.x_arrival_date, 'x_sire_in_state'
     elif r.x_sire_out_state == 'pendiente':
-        mov, when, f = est.x_sire_move_out_code, r.x_departed_at, 'x_sire_out_state'
+        mov, day, f = est.x_sire_move_out_code, r.x_departure_date, 'x_sire_out_state'
     else:
         errs.append('linea %s: sin movimiento SIRE pendiente' % r.id)
         continue
-    cols = [est.x_sire_company_code, est.x_sire_city_code, r.x_doc_type_id.x_sire_code, r.x_identity_number, r.x_nationality.x_sire_code, r.x_surname_1, r.x_surname_2 or '', r.x_given_names, mov, when and local(when).strftime(fmt), r.x_origin_country_id.x_sire_code, r.x_destination_country_id.x_sire_code, r.x_birth_date and r.x_birth_date.strftime(fmt)]
+    cols = [est.x_sire_company_code, est.x_sire_city_code, r.x_doc_type_id.x_sire_code, r.x_identity_number, r.x_nationality.x_sire_code, r.x_surname_1, r.x_surname_2 or '', r.x_given_names, mov, day and day.strftime(fmt), r.x_origin_country_id.x_sire_code, r.x_destination_country_id.x_sire_code, r.x_birth_date and r.x_birth_date.strftime(fmt)]
     missing = [str(i + 1) for i in (0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12) if not cols[i]]
     if missing:
         errs.append('linea %s: faltan columnas %s' % (r.id, ','.join(missing)))
@@ -790,10 +854,10 @@ stay_lines = env['x_guests_line'].sudo().search([('x_sale_order_id', '=', r.x_sa
 not_departed = False
 last_departure = False
 for gl in stay_lines:
-    if not gl.x_departed_at:
+    if not gl.x_departure_date:
         not_departed = True
     else:
-        dd = (gl.x_departed_at - datetime.timedelta(hours=5)).date()
+        dd = gl.x_departure_date
         if not last_departure or dd > last_departure:
             last_departure = dd
 err = False
@@ -850,7 +914,7 @@ export const SERVER_ACTIONS = [
   { xmlid: 'sa_reject', name: '[SIRE/TRA] Marcar datos no válidos', model: 'x_guests_line', bind: true, code: PY_REJECT },
   { xmlid: 'sa_arrive', name: '[SIRE/TRA] Registrar llegada real', model: 'x_guests_line', bind: true, code: PY_ARRIVE },
   { xmlid: 'sa_depart', name: '[SIRE/TRA] Registrar salida real', model: 'x_guests_line', bind: true, code: PY_DEPART },
-  { xmlid: 'sa_fix_move', name: '[SIRE/TRA] Corregir hora de llegada/salida', model: 'x_guests_line', bind: true, code: PY_FIX_MOVE },
+  { xmlid: 'sa_fix_move', name: '[SIRE/TRA] Corregir llegada/salida', model: 'x_guests_line', bind: true, code: PY_FIX_MOVE },
   { xmlid: 'sa_claim', name: '[SIRE/TRA] Reclamar obligación (emisor)', model: 'x_guests_line', code: PY_CLAIM },
   { xmlid: 'sa_apply_attempt', name: '[SIRE/TRA] Aplicar intento', model: 'x_report_attempt', code: PY_APPLY_ATTEMPT },
   { xmlid: 'sa_sire_export', name: '[SIRE/TRA] Generar archivo SIRE', model: 'x_guests_line', bind: true, code: PY_SIRE_EXPORT },
@@ -940,10 +1004,10 @@ export const VIEWS = [
 <header>
 <button name="${R('sa_validate')}" type="action" string="Validar datos" class="btn-primary" invisible="x_data_state not in ('recibido', 'rechazado', 'borrador', False)"/>
 <button name="${R('sa_reject')}" type="action" string="Marcar no valido" invisible="x_data_state != 'recibido'"/>
-<button name="${R('sa_arrive')}" type="action" string="Registrar llegada real" class="btn-primary" invisible="x_data_state != 'validado' or x_arrived_at"/>
-<button name="${R('sa_depart')}" type="action" string="Registrar salida real" invisible="not x_arrived_at or x_departed_at"/>
-<button name="${R('sa_fix_move')}" type="action" string="Corregir hora de llegada/salida" invisible="not x_arrived_at"/>
-<button name="${R('act_attempt_new')}" type="action" string="Registrar resultado de reporte" context="{'default_x_guest_line_id': id}" invisible="not x_arrived_at"/>
+<button name="${R('sa_arrive')}" type="action" string="Registrar llegada real" class="btn-primary" invisible="x_data_state != 'validado' or x_arrival_date"/>
+<button name="${R('sa_depart')}" type="action" string="Registrar salida real" invisible="not x_arrival_date or x_departure_date"/>
+<button name="${R('sa_fix_move')}" type="action" string="Corregir llegada/salida" invisible="not x_arrival_date"/>
+<button name="${R('act_attempt_new')}" type="action" string="Registrar resultado de reporte" context="{'default_x_guest_line_id': id}" invisible="not x_arrival_date"/>
 <field name="x_data_state" widget="statusbar" statusbar_visible="recibido,validado"/>
 </header>
 <sheet>
@@ -978,14 +1042,21 @@ export const VIEWS = [
 </group>
 <group string="Estancia real">
 <field name="x_arrival_input" invisible="x_data_state != 'validado'" help="Fecha y hora en que el huésped llegó de verdad. Se escribe antes de pulsar «Registrar llegada real» (o para corregirla)."/>
-<field name="x_departure_input" invisible="not x_arrived_at" help="Fecha y hora en que el huésped salió de verdad. Se escribe antes de pulsar «Registrar salida real» (o para corregirla)."/>
+<field name="x_arrival_date_input" invisible="x_data_state != 'validado'" help="Solo si la hora de llegada no está acreditada: la fecha real, con su evidencia. Nunca se escribe una hora supuesta."/>
+<field name="x_departure_input" invisible="not x_arrival_date" help="Fecha y hora en que el huésped salió de verdad. Se escribe antes de pulsar «Registrar salida real» (o para corregirla)."/>
+<field name="x_departure_date_input" invisible="not x_arrival_date" help="Solo si la hora de salida no está acreditada: la fecha real, con su evidencia. Nunca se escribe una hora supuesta."/>
+<field name="x_movement_evidence" invisible="x_data_state != 'validado'" help="Obligatoria al registrar solo la fecha: fuente (mensaje, cámara, cerradura, Recepción) o intervalo conocido."/>
 <field name="x_movement_reason" invisible="x_data_state != 'validado'" help="Obligatorio si se registra más de 1 hora después del movimiento, y en toda corrección."/>
-<field name="x_arrived_at" readonly="1"/>
-<field name="x_arrival_captured_at" readonly="1" invisible="not x_arrived_at"/>
-<field name="x_arrival_captured_by" readonly="1" invisible="not x_arrived_at"/>
-<field name="x_departed_at" readonly="1"/>
-<field name="x_departure_captured_at" readonly="1" invisible="not x_departed_at"/>
-<field name="x_departure_captured_by" readonly="1" invisible="not x_departed_at"/>
+<field name="x_arrival_date" readonly="1"/>
+<field name="x_arrival_precision" readonly="1" invisible="not x_arrival_date"/>
+<field name="x_arrived_at" readonly="1" invisible="not x_arrived_at"/>
+<field name="x_arrival_captured_at" readonly="1" invisible="not x_arrival_date"/>
+<field name="x_arrival_captured_by" readonly="1" invisible="not x_arrival_date"/>
+<field name="x_departure_date" readonly="1"/>
+<field name="x_departure_precision" readonly="1" invisible="not x_departure_date"/>
+<field name="x_departed_at" readonly="1" invisible="not x_departed_at"/>
+<field name="x_departure_captured_at" readonly="1" invisible="not x_departure_date"/>
+<field name="x_departure_captured_by" readonly="1" invisible="not x_departure_date"/>
 <field name="x_movement_log" readonly="1" invisible="not x_movement_log"/>
 </group>
 <group string="Reportes">
@@ -1004,13 +1075,13 @@ export const VIEWS = [
 </sheet>
 </form>` },
   { xmlid: 'view_guest_list', name: 'ath.sire.tra.guest.list', model: 'x_guests_line', type: 'list', priority: 90, arch: `<list string="Huéspedes SIRE/TRA" create="0" decoration-danger="x_tra_state in ('incierto', 'rechazado') or x_sire_in_state in ('incierto', 'rechazado') or x_sire_out_state in ('incierto', 'rechazado')" decoration-warning="x_date_gap != False" decoration-muted="x_data_state == 'rechazado'">
-<field name="x_sale_order_id"/><field name="x_is_main"/><field name="x_given_names"/><field name="x_surname_1"/><field name="x_doc_type_id"/><field name="x_identity_number"/><field name="x_nationality"/><field name="x_room_resource_id"/><field name="x_data_state"/><field name="x_arrived_at"/><field name="x_departed_at"/><field name="x_sire_in_state"/><field name="x_sire_out_state"/><field name="x_tra_state"/><field name="x_date_gap"/><field name="x_last_error" optional="hide"/>
+<field name="x_sale_order_id"/><field name="x_is_main"/><field name="x_given_names"/><field name="x_surname_1"/><field name="x_doc_type_id"/><field name="x_identity_number"/><field name="x_nationality"/><field name="x_room_resource_id"/><field name="x_data_state"/><field name="x_arrival_date"/><field name="x_departure_date"/><field name="x_sire_in_state"/><field name="x_sire_out_state"/><field name="x_tra_state"/><field name="x_date_gap"/><field name="x_last_error" optional="hide"/>
 </list>` },
   { xmlid: 'view_guest_search', name: 'ath.sire.tra.guest.search', model: 'x_guests_line', type: 'search', priority: 90, arch: `<search>
 <field name="x_sale_order_id"/><field name="x_identity_number"/><field name="x_surname_1"/>
 <filter name="f_recibidos" string="Por validar" domain="[('x_data_state', '=', 'recibido')]"/>
-<filter name="f_validados" string="Validados sin llegada" domain="[('x_data_state', '=', 'validado'), ('x_arrived_at', '=', False)]"/>
-<filter name="f_alojados" string="Alojados" domain="[('x_arrived_at', '!=', False), ('x_departed_at', '=', False)]"/>
+<filter name="f_validados" string="Validados sin llegada" domain="[('x_data_state', '=', 'validado'), ('x_arrival_date', '=', False)]"/>
+<filter name="f_alojados" string="Alojados" domain="[('x_arrival_date', '!=', False), ('x_departure_date', '=', False)]"/>
 <separator/>
 <filter name="f_sire_in" string="SIRE entrada por reportar" domain="[('x_sire_in_state', 'in', ('pendiente', 'en_envio', 'enviado'))]"/>
 <filter name="f_sire_out" string="SIRE salida por reportar" domain="[('x_sire_out_state', 'in', ('pendiente', 'en_envio', 'enviado'))]"/>
@@ -1020,7 +1091,7 @@ export const VIEWS = [
 <group><filter name="g_order" string="Reserva" context="{'group_by': 'x_sale_order_id'}"/></group>
 </search>` },
   { xmlid: 'view_sire_sheet', name: 'ath.sire.tra.sire.sheet', model: 'x_guests_line', type: 'list', priority: 91, arch: `<list string="Hoja guíada SIRE (orden del formulario del portal)" create="0">
-<field name="x_sire_in_state" string="Entrada"/><field name="x_arrived_at" string="Fecha entrada"/><field name="x_sire_out_state" string="Salida"/><field name="x_departed_at" string="Fecha salida"/>
+<field name="x_sire_in_state" string="Entrada"/><field name="x_arrival_date" string="Fecha entrada"/><field name="x_sire_out_state" string="Salida"/><field name="x_departure_date" string="Fecha salida"/>
 <field name="x_doc_type_id"/><field name="x_identity_number"/><field name="x_birth_date"/><field name="x_surname_1"/><field name="x_surname_2"/><field name="x_given_names"/><field name="x_nationality"/><field name="x_origin_country_id" string="País de procedencia"/><field name="x_destination_country_id" string="País proximo destino"/>
 </list>` },
   { xmlid: 'view_tra_sheet', name: 'ath.sire.tra.tra.sheet', model: 'x_guests_line', type: 'list', priority: 92, arch: `<list string="Hoja guíada TRA" create="0">

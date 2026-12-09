@@ -47,12 +47,13 @@ E = spec['est']
 est = Rec(dict({'id': 1, 'x_code': 'RNT-235267', 'x_sire_export_enabled': True, 'x_sire_codes_verified': True, 'x_sire_company_code': '119520', 'x_sire_city_code': '25899', 'x_sire_move_in_code': 'E', 'x_sire_move_out_code': 'S', 'x_sire_date_format': '%d/%m/%Y', 'x_sire_encoding': 'latin-1'}, **E))
 def P(s): return _dt.datetime.strptime(s, '%Y-%m-%d %H:%M') if s else False
 def D(s): return _dt.date.fromisoformat(s) if s else False
+def BD(s): return (P(s) - _dt.timedelta(hours=5)).date() if s else False
 lines = Recs()
 for L in spec['lines']:
     lines.append(Rec({'id': L['id'], 'x_establishment_id': est, 'x_is_foreign': L.get('foreign', True), 'x_sire_in_state': L.get('sire_in', False), 'x_sire_out_state': L.get('sire_out', False),
         'x_doc_type_id': Rec({'x_sire_code': L.get('doc_code', '3')}), 'x_identity_number': L.get('num', 'AB123456'), 'x_nationality': Rec({'x_sire_code': L.get('nat', '850')}),
         'x_surname_1': L.get('s1', 'PEREZ'), 'x_surname_2': L.get('s2', False), 'x_given_names': L.get('names', 'ANA MARIA'),
-        'x_arrived_at': P(L.get('arrived')), 'x_departed_at': P(L.get('departed')), 'x_origin_country_id': Rec({'x_sire_code': L.get('orig', '850')}),
+        'x_arrived_at': P(L.get('arrived')), 'x_departed_at': P(L.get('departed')), 'x_arrival_date': BD(L.get('arrived')), 'x_departure_date': BD(L.get('departed')), 'x_origin_country_id': Rec({'x_sire_code': L.get('orig', '850')}),
         'x_destination_country_id': Rec({'x_sire_code': L.get('dest', '169')}), 'x_birth_date': D(L.get('birth', '1990-05-03')), 'x_lock_rev': 0}))
 g = {'records': lines, 'env': Env(), 'UserError': UserError, 'timezone': timezone, 'datetime': datetime, 'b64encode': base64.b64encode}
 try:

@@ -122,7 +122,7 @@ test('manifiesto: x_tra_amount con evidencia, moneda y corte; confirmar exige to
   const user = ACLS.find((a) => a.model === 'x_tra_amount' && a.group === 'base.group_user');
   assert.deepEqual(user.perms, [1, 0, 1, 0], 'el usuario no edita ni borra; confirma por la accion');
   const code = SERVER_ACTIONS.find((s) => s.xmlid === 'sa_amount_confirm').code;
-  for (const needle of ["x_currency_id.name != 'COP'", 'x_cutoff_date > today', 'r.x_evidence', "('x_state', '=', 'confirmado')", 'x_confirmed_by', 'x_confirmed_at', 'r.x_excludes_taxes', 'r.x_covers_all_guests', 'x_departed_at', 'r.x_cutoff_date < last_departure']) assert.ok(code.includes(needle), needle);
+  for (const needle of ["x_currency_id.name != 'COP'", 'x_cutoff_date > today', 'r.x_evidence', "('x_state', '=', 'confirmado')", 'x_confirmed_by', 'x_confirmed_at', 'r.x_excludes_taxes', 'r.x_covers_all_guests', 'x_departure_date', 'r.x_cutoff_date < last_departure']) assert.ok(code.includes(needle), needle);
   for (const s of SERVER_ACTIONS.filter((x) => x.model === 'x_tra_amount')) assert.ok(!/account\.(move|payment)|sale\.order'\]\.(write|create)/.test(s.code), `${s.xmlid} no toca contabilidad ni pedidos`);
 });
 
@@ -168,7 +168,7 @@ for c in json.load(sys.stdin):
     a['x_currency_id'] = O(name=a.get('x_currency_id')) if a.get('x_currency_id') else False
     a['x_sale_order_id'] = O(id=1)
     r = Rec(a)
-    lines = [O(x_departed_at=datetime.datetime.strptime(d, '%Y-%m-%d %H:%M:%S') if d else False) for d in c['departures']]
+    lines = [O(x_departure_date=(datetime.datetime.strptime(d, '%Y-%m-%d %H:%M:%S') - datetime.timedelta(hours=5)).date() if d else False) for d in c['departures']]
     env = {'x_guests_line': Model(lines, 0), 'x_tra_amount': Model([], c.get('others', 0))}
     class Env(dict):
         user = O(id=2, name='u')

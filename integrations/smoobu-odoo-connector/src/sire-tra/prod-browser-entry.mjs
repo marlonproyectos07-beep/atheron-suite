@@ -6,6 +6,7 @@ import { applyDelta, planDelta, revertDelta, verifyDelta } from './delta.mjs';
 import { applyMotivo, planMotivo, revertMotivo, verifyMotivo } from './delta-motivo-2026-11-26.mjs';
 import { applySire, planSire, revertSire, verifySire } from './delta-sire-2026-12-07.mjs';
 import { applyFormMap, planFormMap, revertFormMap, verifyFormMap } from './delta-form-map-2026-12-08.mjs';
+import { applyMoveDate, planMoveDate, revertMoveDate, verifyMoveDate } from './delta-movimiento-fecha-2026-12-09.mjs';
 
 /**
  * Procedimiento ESPECIFICO de produccion (atheron1.odoo.com), en la sesion de administrador del navegador.
@@ -25,7 +26,7 @@ import { applyFormMap, planFormMap, revertFormMap, verifyFormMap } from './delta
 export function bootProduction(win, approval) {
   const db = assertProductionBrowserTarget(win.location.hostname, approval);
   const odoo = createBrowserOdoo(win.fetch.bind(win));
-  const state = { snapshot: null, plan: null, delta: null, motivo: null, sire: null, sireCatalog: null, formMap: null };
+  const state = { snapshot: null, plan: null, delta: null, motivo: null, sire: null, sireCatalog: null, formMap: null, moveDate: null };
   const ownAutomation = async (xmlid) => {
     if (!AUTOMATIONS.some((a) => a.xmlid === xmlid)) throw Object.assign(new Error('NOT_OUR_AUTOMATION'), { code: 'NOT_OUR_AUTOMATION' });
     const r = await odoo.searchRead('ir.model.data', [['module', '=', NS], ['name', '=', xmlid], ['model', '=', 'base.automation']], ['res_id']);
@@ -93,6 +94,16 @@ export function bootProduction(win, approval) {
     },
     verifyFormMap: () => verifyFormMap(odoo),
     revertFormMap: (backup) => revertFormMap(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
+    /** Fecha oficial de llegada/salida con hora opcional: campos, respaldo de fechas, calculo, acciones y vistas. */
+    async planMoveDate() { state.moveDate = await planMoveDate(odoo); return state.moveDate; },
+    moveDateBackup() { return state.moveDate ? JSON.stringify(state.moveDate.backup) : null; },
+    async applyMoveDate() {
+      if (!state.snapshot) throw Object.assign(new Error('SNAPSHOT_REQUIRED'), { code: 'SNAPSHOT_REQUIRED' });
+      if (!state.moveDate || state.moveDate.blocked.length || !state.moveDate.changes.length) throw Object.assign(new Error('CLEAN_MOVE_DATE_PLAN_REQUIRED'), { code: 'CLEAN_MOVE_DATE_PLAN_REQUIRED' });
+      return applyMoveDate(odoo, state.moveDate);
+    },
+    verifyMoveDate: () => verifyMoveDate(odoo),
+    revertMoveDate: (backup) => revertMoveDate(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
     revertSire: (backup, catalog = state.sireCatalog) => revertSire(odoo, catalog, typeof backup === 'string' ? JSON.parse(backup) : backup),
     revertDelta: (backup) => revertDelta(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
     disable: (opts = {}) => disableManifest(odoo, opts),
