@@ -176,3 +176,25 @@ test('carga desde Odoo: solo lecturas, sin datos personales en el resultado', as
   assert.deepEqual(codes(r).sort(), ['ESTANCIA_DECLARADA_RESERVA_SIN_CONFIRMAR', 'FICHA_POR_REVISAR', 'LLEGADA_DECLARADA_SIN_REGISTRAR', 'PAGO_SIN_CONCILIAR'].sort());
   assert.ok(!JSON.stringify(facts).includes('+57'), 'el telefono no sale, solo si existe');
 });
+
+test('recuperacion: resultado TRA registrado pero no aplicado a la ficha (automatizacion apagada) y reclamo colgado leido de Odoo', async () => {
+  const r = deriveFlow(closed({ lines: [stayed({ tra_state: 'en_envio', tra_result: 'aceptado' })] }));
+  assert.equal(r.tra, 'revisar');
+  assert.ok(codes(r).includes('TRA_RESULTADO_SIN_APLICAR'));
+  const db = {
+    'sale.order': [{ id: 7, state: 'sale', client_order_ref: 'Smoobu 9', partner_id: [3, 'X'], amount_total: 1, x_checkin: '2026-12-07', x_checkout: '2026-12-08', x_reservation_status: false }],
+    'x_ath_state': [{ id: 1, x_emergency: false }], 'x_establishment': [{ id: 1, x_tra_mode: 'api' }], 'res.partner': [{ id: 3, phone: '1', email: false }], 'survey.user_input': [],
+    'x_guests_line': [{ id: 8, x_sale_order_id: 7, x_is_main: true, x_data_state: 'validado', x_is_foreign: false, x_arrival_date: '2026-12-07', x_departure_date: '2026-12-08', x_tra_state: 'en_envio', x_last_error: false, x_establishment_id: [1, 'E'], write_date: '2026-12-09 10:00:00' }],
+    'x_report_attempt': [], 'account.payment': [], 'x_tra_amount': [{ id: 1, x_sale_order_id: 7, x_state: 'confirmado', x_excludes_taxes: true }],
+  };
+  const odoo = { async searchRead(model, domain, fields) {
+    return (db[model] || []).filter((r) => domain.every(([k, op, v]) => { const val = Array.isArray(r[k]) ? r[k][0] : r[k]; return op === 'in' ? v.includes(val) : op === '!=' ? val !== v : val === v; }))
+      .map((r) => Object.fromEntries(fields.map((x) => [x, r[x] ?? false]))); } };
+  const [f] = await loadFlowFacts(odoo, [7]);
+  assert.equal(f.lines[0].claimed_at, '2026-12-09T10:00:00Z');
+  assert.ok(codes(deriveFlow(f, { now: '2026-12-09T13:00:00Z' })).includes('TRA_RECLAMO_SIN_RESULTADO'), '3 h en envio sin resultado');
+  assert.equal(deriveFlow(f, { now: '2026-12-09T10:30:00Z' }).tra, 'en_envio', 'reciente: todavia en envio');
+  db['x_report_attempt'].push({ id: 1, x_guest_line_id: [8, 'L'], x_system: 'tra', x_result: 'aceptado' });
+  const [g] = await loadFlowFacts(odoo, [7]);
+  assert.ok(codes(deriveFlow(g, { now: '2026-12-09T10:30:00Z' })).includes('TRA_RESULTADO_SIN_APLICAR'));
+});

@@ -79,6 +79,7 @@ export function deriveFlow(f, { today, stuckHours = 2, now = null } = {}) {
     const stuck = (l) => l.tra_state === 'en_envio' && l.claimed_at && now && (Date.parse(now) - Date.parse(l.claimed_at)) / 3600e3 > stuckHours;
     if (st === 'aceptado' && lines.every((l) => l.tra_state === 'aceptado')) out.tra = 'aceptado';
     else if (lines.some((l) => REVIEW.has(l.tra_state))) { out.tra = 'revisar'; E.push(ex('TRA_RECHAZADO_O_INCIERTO_REVISAR_PORTAL', 'recepcion')); }
+    else if (lines.some((l) => l.tra_state === 'en_envio' && l.tra_result)) { out.tra = 'revisar'; E.push(ex('TRA_RESULTADO_SIN_APLICAR', 'sistema', 'hay intento con resultado y la ficha sigue en envio')); }
     else if (lines.some(stuck)) { out.tra = 'revisar'; E.push(ex('TRA_RECLAMO_SIN_RESULTADO', 'sistema')); }
     else if (lines.some((l) => SENT.has(l.tra_state))) out.tra = 'en_envio';
     else if (!allDeparted) out.tra = 'espera_salida';
@@ -131,7 +132,10 @@ export async function loadFlowFacts(odoo, orderIds, { optional = {} } = {}) {
     const pid = o.partner_id && o.partner_id[0];
     const [p] = pid ? await odoo.searchRead('res.partner', [['id', '=', pid]], ['id', 'phone', 'email']) : [];
     const invites = await odoo.searchRead('survey.user_input', [['x_sale_order_id', '=', o.id]], ['id', 'x_ath_state', ...(optional.linkSent ? ['x_sent_at'] : [])]);
-    const lines = await odoo.searchRead('x_guests_line', [['x_sale_order_id', '=', o.id]], ['id', 'x_is_main', 'x_data_state', 'x_is_foreign', 'x_arrival_date', 'x_departure_date', 'x_tra_state', 'x_sire_in_state', 'x_sire_out_state', 'x_last_error', 'x_establishment_id']);
+    const lines = await odoo.searchRead('x_guests_line', [['x_sale_order_id', '=', o.id]], ['id', 'x_is_main', 'x_data_state', 'x_is_foreign', 'x_arrival_date', 'x_departure_date', 'x_tra_state', 'x_sire_in_state', 'x_sire_out_state', 'x_last_error', 'x_establishment_id', 'write_date']);
+    // ultimo intento TRA por ficha: si tiene resultado y la ficha sigue "en envio", el resultado no se aplico
+    const attempts = lines.length ? await odoo.searchRead('x_report_attempt', [['x_guest_line_id', 'in', lines.map((l) => l.id)], ['x_system', '=', 'tra']], ['x_guest_line_id', 'x_result']) : [];
+    const lastResult = new Map(attempts.map((a) => [a.x_guest_line_id && a.x_guest_line_id[0], a.x_result]));
     const pays = pid ? await odoo.searchRead('account.payment', [['partner_id', '=', pid], ['payment_type', '=', 'inbound']], ['id', 'amount', 'date', 'state', 'is_reconciled']) : [];
     const [amt] = await odoo.searchRead('x_tra_amount', [['x_sale_order_id', '=', o.id], ['x_state', '!=', 'anulado']], ['id', 'x_state', 'x_excludes_taxes']);
     const estId = lines.find((l) => l.x_establishment_id)?.x_establishment_id?.[0];
@@ -140,7 +144,10 @@ export async function loadFlowFacts(odoo, orderIds, { optional = {} } = {}) {
       duplicates: { orders_same_ref: same.length || 1 },
       contact: p ? { phone: !!p.phone, email: !!p.email, duplicates: 0 } : null,
       invites: invites.map((i) => ({ id: i.id, state: i.x_ath_state, sent_at: i.x_sent_at || null })),
-      lines: lines.map((l) => ({ id: l.id, is_main: l.x_is_main, data_state: l.x_data_state, foreign: l.x_is_foreign, arrival_date: l.x_arrival_date || null, departure_date: l.x_departure_date || null, tra_state: l.x_tra_state, sire_in: l.x_sire_in_state, sire_out: l.x_sire_out_state, last_error: !!l.x_last_error })),
+      lines: lines.map((l) => ({ id: l.id, is_main: l.x_is_main, data_state: l.x_data_state, foreign: l.x_is_foreign, arrival_date: l.x_arrival_date || null, departure_date: l.x_departure_date || null, tra_state: l.x_tra_state, sire_in: l.x_sire_in_state, sire_out: l.x_sire_out_state, last_error: !!l.x_last_error,
+        // el reclamo escribe la ficha: su ultima escritura marca desde cuando esta "en envio"
+        claimed_at: l.x_tra_state === 'en_envio' && l.write_date ? `${String(l.write_date).replace(' ', 'T')}Z` : null,
+        tra_result: ['aceptado', 'rechazado', 'incierto'].includes(lastResult.get(l.id)) ? lastResult.get(l.id) : null })),
       payments: pays.filter((x) => ['paid', 'in_process', 'posted'].includes(x.state)).map((x) => ({ id: x.id, amount: x.amount, date: x.date, posted: true, evidence: true, reconciled: !!x.is_reconciled })),
       tra_amount: amt ? { state: amt.x_state || 'borrador', excludes_taxes: !!amt.x_excludes_taxes } : null,
       establishment: { tra_mode: (ests.find((e) => e.id === estId) || ests[0] || {}).x_tra_mode || null },
