@@ -146,10 +146,16 @@ class Rec:
 class User:
     id = 2
     def has_group(self, g): return True
+class OpenClaim:
+    # reclamo abierto de la accion de reclamo (ejecucion R1, usuario 2); ver test/sire-apply-attempt.test.mjs
+    x_state, x_run_ref, x_user_id = 'abierto', 'R1', User()
+    def __bool__(self): return True
+    def write(self, vals): pass
 class Model:
     def sudo(self): return self
     def get_param(self, k): return False
     def search_count(self, dom): return 0
+    def search(self, dom, order=None, limit=None): return OpenClaim()
 class Env:
     def __getitem__(self, k): return Model()
 out = []

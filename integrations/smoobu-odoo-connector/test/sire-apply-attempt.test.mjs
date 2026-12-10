@@ -14,7 +14,7 @@ const code = (x) => SERVER_ACTIONS.find((s) => s.xmlid === x).code;
 const NEW = code('sa_apply_attempt');
 const OLD = BASE_ATTEMPT.actions.sa_apply_attempt.code;
 const GUARD = code('sa_line_guard');
-const CLAIM = code('sa_claim');
+const CLAIM_CODE = code('sa_claim');
 
 const HARNESS = String.raw`import sys, json
 class UserError(Exception): pass
@@ -25,8 +25,11 @@ class Empty:
     def __getattr__(self, k): return False
 class RecSet(list):
     def filtered(self, fn): return RecSet([x for x in self if fn(x)])
+    def write(self, vals):
+        for x in self: x.write(vals)
     def __getattr__(self, k):
         if len(self) == 1: return getattr(self[0], k)
+        if not self: return False
         raise AttributeError(k)
 class User:
     def __init__(self, uid, admin): self.id, self.admin = uid, admin
@@ -42,6 +45,11 @@ for l in spec.get('lines', []): LINES[l['id']] = Rec(dict(l))
 ORDER = Rec({'x_guest_line_ids': RecSet(LINES.values())})
 for l in LINES.values(): l.d['x_sale_order_id'] = ORDER
 ATTEMPTS = [Rec(dict(a)) for a in spec.get('history', [])]
+CLAIMS = []
+def claim_rec(c):
+    c = dict(c)
+    if isinstance(c.get('x_user_id'), int): c['x_user_id'] = User(c['x_user_id'], True)
+    return Rec(c)
 def match(rec, dom):
     for f, op, v in dom:
         x = rec.d.get(f, False)
@@ -55,10 +63,15 @@ class Model:
     def __bool__(self): return False
     def __getattr__(self, k): return False
     def get_param(self, k): return spec.get('params', {}).get(k, False)
-    def search_count(self, dom): return len([l for l in LINES.values() if match(l, dom)])
+    def rows(self): return CLAIMS if self.name == 'x_report_claim' else ATTEMPTS if self.name == 'x_report_attempt' else list(LINES.values())
+    def search_count(self, dom): return len([l for l in self.rows() if match(l, dom)])
     def search(self, dom, order=None, limit=None):
-        rows = sorted([a for a in ATTEMPTS if match(a, dom)], key=lambda a: -a.d['id'])
-        return rows[0] if rows else Empty()
+        rows = sorted([a for a in self.rows() if match(a, dom)], key=lambda a: -a.d['id'])
+        return RecSet(rows[:limit] if limit else rows)
+    def create(self, vals):
+        r = claim_rec(dict(vals, id=500 + len(CLAIMS)))
+        CLAIMS.append(r)
+        return r
 class Cr:
     def now(self): return 'NOW'
 class Env:
@@ -70,6 +83,8 @@ for c in spec['cases']:
     for lid, patch in c.get('patch', {}).items(): LINES[int(lid)].d.update(patch)
     del ATTEMPTS[:]
     ATTEMPTS.extend(Rec(dict({'create_date': 'ANTES'}, **a)) for a in c.get('history', []))
+    del CLAIMS[:]
+    CLAIMS.extend(claim_rec(x) for x in c.get('claims', spec.get('claims', [])))
     line = LINES[c['line']]
     env = Env(c.get('uid', 2), c.get('context', {}))
     ctx = {'env': env, 'UserError': UserError}
@@ -96,6 +111,7 @@ for c in spec['cases']:
     d = line.d
     res = {'error': err, 'tra': d.get('x_tra_state'), 'sire_in': d.get('x_sire_in_state'), 'ext': d.get('x_tra_external_id') or False, 'in': d.get('x_tra_rep_checkin') or False, 'claim': d.get('x_claim_ref') or False, 'last_error': d.get('x_last_error') or False}
     if c['kind'] == 'claim': res['claimed'] = ctx.get('action')
+    res['claims'] = ['%s:%s:%s:%s:%s:%s' % (x.d['x_guest_line_id'], x.d['x_system'], x.d['x_run_ref'], x.d['x_user_id'].id, x.d['x_state'], x.d.get('x_attempt_id') or '') for x in CLAIMS]
     out.append(res)
 print(json.dumps(out))`;
 
@@ -109,16 +125,19 @@ export const EVIDENCE = {
   tinyPng: b64(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])),
 };
 
-const MAIN = { id: 8, x_is_main: true, x_tra_state: 'en_envio', x_sire_in_state: 'no_aplica', x_sire_out_state: 'no_aplica', x_arrival_date: '2026-11-10', x_departure_date: '2026-11-12', x_claim_ref: 'R1@2' };
-const COMP = { id: 15, x_is_main: false, x_tra_state: 'incierto', x_sire_in_state: 'no_aplica', x_sire_out_state: 'no_aplica', x_arrival_date: '2026-11-10', x_departure_date: '2026-11-12', x_claim_ref: 'R1@2' };
+const MAIN = { id: 8, x_is_main: true, x_tra_state: 'en_envio', x_sire_in_state: 'no_aplica', x_sire_out_state: 'no_aplica', x_arrival_date: '2026-11-10', x_departure_date: '2026-11-12', x_claim_ref: false };
+const COMP = { id: 15, x_is_main: false, x_tra_state: 'incierto', x_sire_in_state: 'no_aplica', x_sire_out_state: 'no_aplica', x_arrival_date: '2026-11-10', x_departure_date: '2026-11-12', x_claim_ref: false };
+// reclamos abiertos por defecto: los crea la accion de reclamo (registro x_report_claim), no un campo de la ficha
+const CLAIM = (line, run = 'R1', extra = {}) => ({ id: 400 + line, x_guest_line_id: line, x_system: 'tra', x_run_ref: run, x_user_id: 2, x_state: 'abierto', ...extra });
+const CLAIMS = [CLAIM(8), CLAIM(15)];
 const API_OK = { x_system: 'tra', x_channel: 'api_tra', x_result: 'aceptado', x_external_id: '101', x_http_status: 201, x_error_code: false, x_reported_checkin: '2026-11-10', x_reported_checkout: '2026-11-12', x_run_ref: 'R1' };
 const MANUAL_OK = { x_system: 'tra', x_channel: 'portal_manual', x_result: 'aceptado', x_external_id: '101', x_reported_checkin: '2026-11-10', x_reported_checkout: '2026-11-12', x_evidence: EVIDENCE.pdf, x_evidence_name: 'consulta-tra.pdf' };
 
-function run(cases, lines = [MAIN, COMP], params = {}) {
-  return JSON.parse(execFileSync('python3', ['-I', '-c', HARNESS], { input: JSON.stringify({ lines, params, cases }), encoding: 'utf8' }));
+function run(cases, lines = [MAIN, COMP], params = {}, claims = CLAIMS) {
+  return JSON.parse(execFileSync('python3', ['-I', '-c', HARNESS], { input: JSON.stringify({ lines, params, cases, claims }), encoding: 'utf8' }));
 }
 const hasPython = (() => { try { execFileSync('python3', ['--version']); return true; } catch { return false; } })();
-const apply = (attempt, opts = {}) => ({ kind: 'apply', code: opts.code || NEW, line: opts.line || 8, attempt, patch: opts.patch || {}, history: opts.history || [] });
+const apply = (attempt, opts = {}) => ({ kind: 'apply', code: opts.code || NEW, line: opts.line || 8, attempt, patch: opts.patch || {}, history: opts.history || [], ...(opts.claims ? { claims: opts.claims } : {}) });
 
 test('FALLO REPRODUCIDO: con el codigo de main un intento a mano con canal API TRA acepta sin respuesta de TRA; con el nuevo no', { skip: !hasPython }, () => {
   // Acompanante incierto -> aceptado solo con fechas (intento 17 de la copia del 09/12), creado por un usuario sin reclamo.
@@ -137,7 +156,7 @@ test('FALLO REPRODUCIDO: con el codigo de main un intento a mano con canal API T
   assert.match(r[3].error, /administrador/); assert.equal(r[3].tra, 'en_envio'); assert.equal(r[3].ext, false);
 });
 
-test('API TRA: solo el reclamo vigente del mismo usuario administrador y la respuesta prevista en el contrato', { skip: !hasPython }, () => {
+test('API TRA: solo el reclamo abierto (accion de reclamo) del mismo usuario administrador y la respuesta prevista en el contrato', { skip: !hasPython }, () => {
   const r = run([
     apply(API_OK),
     apply({ ...API_OK, x_run_ref: 'R2' }),
@@ -152,8 +171,9 @@ test('API TRA: solo el reclamo vigente del mismo usuario administrador y la resp
     apply(API_OK, { patch: { 8: { x_tra_state: 'incierto' } } }),
     apply(API_OK, { patch: { 8: { x_departure_date: false } } }),
   ]);
-  assert.deepEqual(r[0], { error: null, tra: 'aceptado', sire_in: 'no_aplica', ext: '101', in: '2026-11-10', claim: 'R1@2', last_error: false });
-  const why = ['reclamo', 'reclamo', 'reclamo', 'administrador', '2xx', '2xx', '2xx', '2xx', 'fechas enviadas', 'reclamo vigente', 'salida real'];
+  assert.deepEqual([r[0].error, r[0].tra, r[0].ext, r[0].in], [null, 'aceptado', '101', '2026-11-10']);
+  assert.deepEqual(r[0].claims, ['8:tra:R1:2:cerrado:1000', '15:tra:R1:2:abierto:'], 'el reclamo queda cerrado por el resultado');
+  const why = ['reclamo', 'reclamo', 'reclamo', 'administrador', '2xx', '2xx', '2xx', '2xx', 'fechas enviadas', 'reclamo abierto', 'salida real'];
   why.forEach((w, i) => { assert.match(r[i + 1].error, new RegExp(w), `caso ${i + 1}`); assert.equal(r[i + 1].ext, false); });
   assert.equal(r[10].tra, 'incierto', 'un incierto nunca pasa a aceptado por API');
 });
@@ -178,7 +198,7 @@ test('API TRA: rechazado, incierto y error previo coherentes con el contrato; si
   assert.match(r[5].error, /ningún identificador/);
   assert.equal(r[6].error, null); assert.equal(r[6].tra, 'pendiente', 'error previo (no se envio nada) vuelve a pendiente');
   assert.match(r[7].error, /sin respuesta HTTP|no tiene respuesta HTTP/);
-  assert.match(r[8].error, /reclamo vigente/, 'un "no recibido" nunca llega por API: la linea no esta en envio');
+  assert.match(r[8].error, /reclamo abierto/, 'un "no recibido" nunca llega por API: la linea no esta en envio');
   assert.match(r[9].error, /no se registra por API/);
 });
 
@@ -284,9 +304,50 @@ test('repeticion: el mismo resultado no se aplica dos veces y nada sale de "acep
   assert.equal(r[0].tra, 'aceptado'); assert.equal(r[3].tra, 'incierto');
 });
 
-test('reclamo: guarda ejecucion@usuario (lo que exige el resultado por API)', { skip: !hasPython }, () => {
-  const r = run([{ kind: 'claim', code: CLAIM, line: 8, ref: 'gha-1-2', uid: 2, patch: { 8: { x_tra_state: 'pendiente', x_claim_ref: false } } }]);
-  assert.equal(r[0].error, null); assert.equal(r[0].tra, 'en_envio'); assert.equal(r[0].claim, 'gha-1-2@2'); assert.deepEqual(r[0].claimed, { claimed: [8] });
+test('reclamo: crea un registro de reclamo (ejecucion y usuario) y no toca x_claim_ref, que queda para el archivo SIRE', { skip: !hasPython }, () => {
+  const r = run([
+    { kind: 'claim', code: CLAIM_CODE, line: 8, ref: 'gha-1-2', uid: 2, patch: { 8: { x_tra_state: 'pendiente', x_claim_ref: 'archivo-sire', x_sire_in_state: 'en_envio' } }, claims: [CLAIM(8, 'VIEJO')] },
+    { kind: 'claim', code: CLAIM_CODE, line: 8, ref: 'gha-1-3', uid: 2, patch: { 8: { x_tra_state: 'incierto' } }, claims: [] },
+  ]);
+  assert.equal(r[0].error, null); assert.equal(r[0].tra, 'en_envio'); assert.deepEqual(r[0].claimed, { claimed: [8] });
+  assert.equal(r[0].claim, 'archivo-sire', 'el archivo SIRE de la misma ficha no se pisa');
+  assert.equal(r[0].sire_in, 'en_envio');
+  assert.deepEqual(r[0].claims, ['8:tra:VIEJO:2:sustituido:', '8:tra:gha-1-2:2:abierto:']);
+  assert.deepEqual(r[1].claimed, { claimed: [] }, 'no reclama un incierto'); assert.deepEqual(r[1].claims, []);
+});
+
+test('escribir campos no simula un envio: sin registro de reclamo abierto no se aplica un resultado API', { skip: !hasPython }, () => {
+  const forgedField = { claims: [], patch: { 8: { x_claim_ref: 'R1@2' } } }; // ejecucion@usuario escrita a mano en la ficha
+  const r = run([
+    apply(API_OK, forgedField),
+    apply(API_OK, { claims: [CLAIM(8, 'R1', { x_state: 'cerrado' })] }),
+    apply(API_OK, { claims: [CLAIM(8, 'R1', { x_state: 'sustituido' }), CLAIM(8, 'R2', { id: 900 })] }),
+    apply(API_OK, { claims: [CLAIM(8, 'R1', { x_user_id: 3 })] }),
+    apply({ ...API_OK, x_system: 'tra' }, { claims: [CLAIM(8, 'R1', { x_system: 'sire_entrada' })] }),
+  ]);
+  for (const x of r) { assert.match(x.error, /reclamo abierto/); assert.equal(x.tra, 'en_envio'); assert.equal(x.ext, false); }
+});
+
+test('SIRE y TRA de la misma ficha, en los dos ordenes: ninguno pisa ni bloquea al otro', { skip: !hasPython }, () => {
+  const foreign = { ...MAIN, x_sire_in_state: 'pendiente', x_sire_out_state: 'pendiente', x_tra_state: 'pendiente' };
+  const mark = { x_system: 'sire_salida', x_channel: 'archivo_sire', x_result: 'enviado' };
+  const both = { 8: { x_sire_out_state: 'en_envio', x_claim_ref: 'archivo-sire', x_tra_state: 'en_envio' } };
+  const r = run([
+    // orden 1: archivo SIRE generado y luego reclamo TRA; el resultado TRA se aplica y el SIRE sigue en envio
+    { kind: 'claim', code: CLAIM_CODE, line: 8, ref: 'R1', patch: { 8: { x_sire_out_state: 'en_envio', x_claim_ref: 'archivo-sire' } }, claims: [] },
+    apply(API_OK, { patch: both }),
+    apply(mark, { patch: both }),
+    // orden 2: reclamo TRA y luego archivo SIRE (lo que antes cambiaba x_claim_ref y rechazaba el resultado TRA)
+    apply({ ...API_OK, x_result: 'incierto', x_external_id: false, x_error_code: 'HTTP_503', x_http_status: 503 }, { patch: both }),
+    { kind: 'guard', code: GUARD, line: 8, patch: both, old: { x_sire_out_state: 'pendiente' } },
+    { kind: 'guard', code: GUARD, line: 8, patch: { 8: { x_sire_out_state: 'en_envio', x_claim_ref: 'otra-cosa', x_tra_state: 'pendiente' } }, old: { x_sire_out_state: 'pendiente' }, claims: [] },
+  ], [foreign]);
+  assert.equal(r[0].error, null); assert.equal(r[0].tra, 'en_envio'); assert.equal(r[0].claim, 'archivo-sire');
+  assert.equal(r[1].error, null); assert.equal(r[1].tra, 'aceptado'); assert.equal(r[1].claim, 'archivo-sire');
+  assert.equal(r[2].error, null, r[2].error); assert.equal(r[2].tra, 'en_envio', 'el SIRE se completa con TRA en envio');
+  assert.equal(r[3].error, null); assert.equal(r[3].tra, 'incierto', 'el incierto se conserva para revision');
+  assert.equal(r[4].error, null, 'guardia: SIRE en envio con archivo y TRA en envio con reclamo');
+  assert.match(r[5].error, /sin archivo SIRE generado/);
 });
 
 test('guardia de la ficha: nadie pone a mano estado, codigo TRA ni fechas aceptadas', { skip: !hasPython }, () => {
@@ -302,8 +363,8 @@ test('guardia de la ficha: nadie pone a mano estado, codigo TRA ni fechas acepta
     g({ ...okAcc, x_tra_external_id: '999' }, { x_tra_external_id: '101' }, [accepted]), // 4 cambiar el codigo
     g({ ...okAcc, x_tra_rep_checkin: '2026-11-09' }, { x_tra_rep_checkin: '2026-11-10' }, [accepted]), // 5 cambiar fechas aceptadas
     g({ x_tra_state: 'pendiente', x_sire_in_state: 'pendiente', x_sire_out_state: 'no_aplica', x_claim_ref: false }, { x_tra_state: false, x_sire_in_state: false, x_sire_out_state: false }), // 6 llegada
-    g({ x_tra_state: 'en_envio', x_claim_ref: 'R1@2' }, { x_tra_state: 'pendiente' }), // 7 reclamo
-    g({ x_tra_state: 'en_envio', x_claim_ref: false }, { x_tra_state: 'pendiente' }), // 8 en envio sin reclamo
+    g({ x_tra_state: 'en_envio' }, { x_tra_state: 'pendiente' }), // 7 reclamo (registro abierto)
+    { ...g({ x_tra_state: 'en_envio', x_claim_ref: 'R1@2' }, { x_tra_state: 'pendiente' }), claims: [] }, // 8 en envio con campo escrito y sin registro
     g({ x_tra_state: 'pendiente' }, { x_tra_state: 'en_envio' }, [att(5, 'error_previo', { create_date: 'NOW' })]), // 9 tras error previo
     g({ x_tra_state: 'aceptado', x_tra_external_id: '101' }, null), // 10 crear ya aceptada
     g({ x_tra_state: 'pendiente', x_tra_external_id: '7' }, { x_tra_external_id: false }), // 11 codigo sin aceptar
@@ -316,7 +377,7 @@ test('guardia de la ficha: nadie pone a mano estado, codigo TRA ni fechas acepta
   const ok = [1, 6, 7, 9];
   r.forEach((x, i) => (ok.includes(i) ? assert.equal(x.error, null, `caso ${i}: ${x.error}`) : assert.match(x.error || '', /Cambio no permitido/, `caso ${i}`)));
   assert.match(r[0].error, /sin un resultado registrado/); assert.match(r[3].error, /pendiente -> no_aplica/);
-  assert.match(r[4].error, /código TRA/); assert.match(r[5].error, /fechas aceptadas/); assert.match(r[8].error, /sin reclamo/);
+  assert.match(r[4].error, /código TRA/); assert.match(r[5].error, /fechas aceptadas/); assert.match(r[8].error, /sin un reclamo abierto/);
   assert.match(r[13].error, /enviado -> en_envio sin un resultado registrado ahora/);
   for (const i of [14, 15]) assert.match(r[i].error, /en_envio -> pendiente sin un resultado registrado ahora/, `caso ${i}`);
   assert.match(r[16].error, /en_envio -> aceptado sin un resultado registrado ahora/);
