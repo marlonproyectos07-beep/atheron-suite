@@ -1,0 +1,27 @@
+{
+ "delta": "aplicar-intento-2026-12-10",
+ "takenAt": "2026-12-10T17:29:20.070Z",
+ "actions": [
+  {
+   "id": 2027,
+   "xmlid": "sa_apply_attempt",
+   "code": "F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}\nALLOWED = {'enviado': ('pendiente', 'en_envio'), 'aceptado': ('en_envio', 'enviado', 'incierto'), 'rechazado': ('en_envio', 'enviado', 'incierto'), 'incierto': ('en_envio', 'enviado'), 'error_previo': ('en_envio',), 'no_recibido': ('incierto', 'rechazado')}\nTARGET = {'enviado': 'enviado', 'aceptado': 'aceptado', 'rechazado': 'rechazado', 'incierto': 'incierto', 'error_previo': 'pendiente', 'no_recibido': 'pendiente'}\nfor a in records:\n    line = a.x_guest_line_id\n    f = F[a.x_system]\n    cur = line[f]\n    if cur not in ALLOWED[a.x_result]:\n        raise UserError('Transición no permitida (%s): %s -> %s' % (a.x_system, cur, a.x_result))\n    if a.x_result == 'aceptado' and a.x_channel in ('portal_manual', 'archivo_sire') and not a.x_evidence:\n        raise UserError('Para marcar aceptado adjunte la evidencia de la consulta oficial.')\n    if a.x_system == 'tra' and a.x_result == 'aceptado' and line.x_is_main and not a.x_external_id and a.x_channel in ('api_tra', 'simulador'):\n        raise UserError('Falta el identificador devuelto por TRA para el huésped principal.')\n    if a.x_system == 'tra' and a.x_result == 'aceptado' and not (a.x_reported_checkin and a.x_reported_checkout):\n        raise UserError('Falta registrar las fechas de check-in y check-out reportadas a TRA.')\n    vals = {f: TARGET[a.x_result], 'x_last_error': a.x_error_code or False}\n    if a.x_system == 'tra' and a.x_result == 'aceptado':\n        vals['x_tra_rep_checkin'] = a.x_reported_checkin\n        vals['x_tra_rep_checkout'] = a.x_reported_checkout\n    if a.x_system == 'tra' and a.x_external_id and line.x_is_main:\n        vals['x_tra_external_id'] = a.x_external_id\n    line.write(vals)",
+   "groupIds": []
+  },
+  {
+   "id": 2026,
+   "xmlid": "sa_claim",
+   "code": "F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}\nsystem = env.context.get('ath_system')\nref = env.context.get('ath_run_ref') or ''\nif system not in F or not ref:\n    raise UserError('Parametros de reclamo inválidos')\nf = F[system]\nclaimed = []\nfor r in records:\n    r.write({'x_lock_rev': (r.x_lock_rev or 0) + 1})\n    ok = r[f] == 'pendiente' and bool(r.x_arrival_date)\n    if ok and system == 'tra' and not r.x_is_main:\n        main = r.x_sale_order_id.x_guest_line_ids.filtered(lambda x: x.x_is_main)\n        ok = bool(main) and main[0].x_tra_state == 'aceptado' and bool(main[0].x_tra_external_id)\n    if ok:\n        r.write({f: 'en_envio', 'x_claim_ref': ref})\n        claimed.append(r.id)\naction = {'claimed': claimed}",
+   "groupIds": []
+  }
+ ],
+ "guard": {
+  "automationId": null,
+  "active": false,
+  "actionId": null
+ },
+ "attemptAutomation": {
+  "id": 212,
+  "active": false
+ }
+}

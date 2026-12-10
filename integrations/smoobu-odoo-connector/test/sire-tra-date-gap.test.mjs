@@ -127,7 +127,7 @@ def conv(k, v):
         return datetime.date.fromisoformat(v)
     if isinstance(v, str) and k == 'x_departed_at':
         return datetime.datetime.strptime(v, '%Y-%m-%d %H:%M:%S')
-    if isinstance(v, str) and k == 'x_departure_date':
+    if isinstance(v, str) and k in ('x_departure_date', 'x_arrival_date'):
         return datetime.date.fromisoformat(v)
     if isinstance(v, dict):
         return Rec(v)
@@ -143,6 +143,21 @@ class Rec:
     def __getitem__(self, k): return self.d.get(k, False)
     def __setitem__(self, k, v): self.d[k] = v
     def write(self, vals): self.d.update(vals)
+class User:
+    id = 2
+    def has_group(self, g): return True
+class OpenClaim:
+    # reclamo abierto de la accion de reclamo (ejecucion R1, usuario 2); ver test/sire-apply-attempt.test.mjs
+    x_state, x_run_ref, x_user_id = 'abierto', 'R1', User()
+    def __bool__(self): return True
+    def write(self, vals): pass
+class Model:
+    def sudo(self): return self
+    def get_param(self, k): return False
+    def search_count(self, dom): return 0
+    def search(self, dom, order=None, limit=None): return OpenClaim()
+class Env:
+    def __getitem__(self, k): return Model()
 out = []
 for c in cases:
     if c['kind'] == 'compute':
@@ -152,8 +167,10 @@ for c in cases:
     else:
         line = Rec(c['line'])
         a = Rec({**c['attempt'], 'x_guest_line_id': line})
+        a.d['create_uid'] = User()
+        if isinstance(a.d.get('x_evidence'), str): a.d['x_evidence'] = a.d['x_evidence'].encode('ascii')
         try:
-            exec(c['code'], {'records': [a], 'UserError': UserError})
+            exec(c['code'], {'records': [a], 'UserError': UserError, 'env': Env()})
             out.append({'error': None, 'state': line.d.get('x_tra_state'), 'in': str(line.d.get('x_tra_rep_checkin') or ''), 'out': str(line.d.get('x_tra_rep_checkout') or '')})
         except UserError as e:
             out.append({'error': str(e), 'state': line.d.get('x_tra_state')})
@@ -192,14 +209,18 @@ test('campo calculado x_date_gap del manifiesto = funcion dateGap (mismos casos,
 
 test('"Aplicar intento" (Python real) copia las fechas aceptadas y exige las fechas en toda aceptacion TRA', (t) => {
   const code = SERVER_ACTIONS.find((s) => s.xmlid === 'sa_apply_attempt').code;
-  const line = { x_is_main: true, x_tra_state: 'en_envio' };
-  const ok = { x_system: 'tra', x_result: 'aceptado', x_channel: 'api_tra', x_external_id: '101', x_reported_checkin: '2026-11-10', x_reported_checkout: '2026-11-12' };
+  // 10/12/2026: el resultado por API corresponde al reclamo (ejecucion@usuario) y a la respuesta 2xx con codigo; el manual
+  // exige soporte real (ver test/sire-apply-attempt.test.mjs). Aqui solo las fechas, con fechas reales de Python.
+  const line = { x_is_main: true, x_tra_state: 'en_envio', x_arrival_date: '2026-11-10', x_departure_date: '2026-11-12', x_claim_ref: 'R1@2' };
+  const ok = { x_system: 'tra', x_result: 'aceptado', x_channel: 'api_tra', x_external_id: '101', x_http_status: 201, x_run_ref: 'R1', x_reported_checkin: '2026-11-10', x_reported_checkout: '2026-11-12' };
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3000, 7)]).toString('base64');
+  const manual = { ...ok, x_channel: 'portal_manual', x_evidence: pdf, x_evidence_name: 'consulta.pdf', x_http_status: 0, x_run_ref: false };
   const cases = [
     { kind: 'apply', code, line, attempt: ok },
     { kind: 'apply', code, line, attempt: { ...ok, x_reported_checkout: false } },
-    { kind: 'apply', code, line, attempt: { ...ok, x_channel: 'portal_manual', x_evidence: true, x_reported_checkin: false } },
-    { kind: 'apply', code, line, attempt: { ...ok, x_channel: 'portal_manual', x_evidence: true } },
-    { kind: 'apply', code, line, attempt: { ...ok, x_result: 'rechazado', x_reported_checkin: false, x_reported_checkout: false } },
+    { kind: 'apply', code, line, attempt: { ...manual, x_reported_checkin: false } },
+    { kind: 'apply', code, line, attempt: manual },
+    { kind: 'apply', code, line, attempt: { ...ok, x_result: 'rechazado', x_external_id: false, x_http_status: 400, x_error_code: 'HTTP_400' } },
   ];
   const res = py(cases, t);
   if (!res) return;
@@ -207,7 +228,7 @@ test('"Aplicar intento" (Python real) copia las fechas aceptadas y exige las fec
   assert.match(res[1].error, /fechas/); assert.equal(res[1].state, 'en_envio');
   assert.match(res[2].error, /fechas/); assert.equal(res[2].state, 'en_envio');
   assert.deepEqual(res[3], { error: null, state: 'aceptado', in: '2026-11-10', out: '2026-11-12' });
-  assert.deepEqual(res[4], { error: null, state: 'rechazado', in: '', out: '' });
+  assert.deepEqual(res[4], { error: null, state: 'rechazado', in: '', out: '' }, 'un rechazado no copia fechas aceptadas');
 });
 
 test('el control no puede reabrir un reenvio: solo "Registrar llegada" escribe x_tra_state de forma directa y exige que no haya llegada previa', () => {

@@ -13,6 +13,9 @@ export const MODELS = [
   { model: 'x_establishment', name: 'Establecimiento SIRE/TRA' },
   { model: 'x_report_attempt', name: 'Intento de reporte SIRE/TRA' },
   { model: 'x_tra_amount', name: 'Importe pagado confirmado (TRA)' },
+  // 10/12/2026: reclamo de envio TRA como registro propio, creado solo por la accion de reclamo (sudo). Nadie lo crea, edita
+  // ni borra por la interfaz o por RPC (permiso solo de lectura): escribir campos de la ficha no basta para simular un envio.
+  { model: 'x_report_claim', name: 'Reclamo de envío TRA (técnico)' },
 ];
 
 /** [modelo, campo, tipo, etiqueta, extra] */
@@ -138,6 +141,13 @@ export const FIELDS = [
   ['x_report_attempt', 'x_evidence', 'binary', 'Evidencia', {}],
   ['x_report_attempt', 'x_evidence_name', 'char', 'Nombre de la evidencia', {}],
   ['x_report_attempt', 'x_note', 'text', 'Nota', {}],
+  ['x_report_claim', 'x_name', 'char', 'Descripción', {}],
+  ['x_report_claim', 'x_guest_line_id', 'many2one', 'Huésped', { relation: 'x_guests_line', required: true, on_delete: 'restrict' }],
+  ['x_report_claim', 'x_system', 'selection', 'Sistema', { required: true, selection: sel(['tra', 'TRA']) }],
+  ['x_report_claim', 'x_run_ref', 'char', 'Ejecución', { required: true }],
+  ['x_report_claim', 'x_user_id', 'many2one', 'Usuario que reclama', { relation: 'res.users', required: true, on_delete: 'restrict' }],
+  ['x_report_claim', 'x_state', 'selection', 'Estado', { required: true, selection: sel(['abierto', 'Abierto'], ['cerrado', 'Cerrado por un resultado'], ['sustituido', 'Sustituido']) }],
+  ['x_report_claim', 'x_attempt_id', 'many2one', 'Resultado que lo cierra', { relation: 'x_report_attempt' }],
   ['x_guests_line', 'x_attempt_ids', 'one2many', 'Intentos', { relation: 'x_report_attempt', relation_field: 'x_guest_line_id', readonly: true }],
   // --- importe pagado confirmado (campo "costo" de TRA). NO es un pago contable ni lo crea: registra lo efectivamente
   // pagado con su evidencia, moneda y fecha de corte. Sin estado confirmado (accion sa_amount_confirm) el emisor bloquea.
@@ -165,6 +175,8 @@ export const ACLS = [
   { xmlid: 'acl_establishment_admin', model: 'x_establishment', group: 'base.group_system', perms: [1, 1, 1, 0] },
   // solo leer y crear: el historial no se edita ni se borra desde la interfaz (el administrador puede cambiar esta regla)
   { xmlid: 'acl_attempt_user', model: 'x_report_attempt', group: 'base.group_user', perms: [1, 0, 1, 0] },
+  // reclamos: solo lectura para todos (tambien el administrador); los crea y cierra el codigo de servidor con sudo
+  { xmlid: 'acl_claim_user', model: 'x_report_claim', group: 'base.group_user', perms: [1, 0, 0, 0] },
   // importes: leer y crear; confirmar o anular solo por sus acciones (dejan quien y cuando). Nadie edita ni borra,
   // tampoco el administrador (defecto D2 demostrado en la copia el 18/11/2026: el admin podia cambiar un confirmado).
   { xmlid: 'acl_amount_user', model: 'x_tra_amount', group: 'base.group_user', perms: [1, 0, 1, 0] },
@@ -724,46 +736,192 @@ for r in records:
     r.write(vals)
     note(r, text)`;
 
-const PY_CLAIM = String.raw`F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}
+// Reclamo TRA del emisor (solo administradores: groups base.group_system). Crea un registro x_report_claim (sudo) con la
+// ejecucion y el usuario; la ficha pasa a "en envio". Ya no escribe x_claim_ref: ese campo queda solo para el archivo SIRE,
+// asi un reclamo TRA y un archivo SIRE de la misma ficha no se pisan (ensayo 10/12).
+const PY_CLAIM = String.raw`F = {'tra': 'x_tra_state'}
 system = env.context.get('ath_system')
 ref = env.context.get('ath_run_ref') or ''
 if system not in F or not ref:
     raise UserError('Parametros de reclamo inválidos')
 f = F[system]
+Claim = env['x_report_claim'].sudo()
 claimed = []
 for r in records:
     r.write({'x_lock_rev': (r.x_lock_rev or 0) + 1})
     ok = r[f] == 'pendiente' and bool(r.x_arrival_date)
-    if ok and system == 'tra' and not r.x_is_main:
+    if ok and not r.x_is_main:
         main = r.x_sale_order_id.x_guest_line_ids.filtered(lambda x: x.x_is_main)
         ok = bool(main) and main[0].x_tra_state == 'aceptado' and bool(main[0].x_tra_external_id)
     if ok:
-        r.write({f: 'en_envio', 'x_claim_ref': ref})
+        Claim.search([('x_guest_line_id', '=', r.id), ('x_system', '=', system), ('x_state', '=', 'abierto')]).write({'x_state': 'sustituido'})
+        Claim.create({'x_name': 'Reclamo %s %s' % (system, ref), 'x_guest_line_id': r.id, 'x_system': system, 'x_run_ref': ref, 'x_user_id': env.uid, 'x_state': 'abierto'})
+        r.write({f: 'en_envio'})
         claimed.append(r.id)
 action = {'claimed': claimed}`;
 
+// Aplicar un resultado registrado (automatizacion au_attempt, al crear). Endurecido el 10/12/2026 tras el ensayo en copia
+// del 09/12: un intento creado a mano con canal "API TRA" llevaba un acompanante de incierto a aceptado solo con fechas.
+// Reglas: canal propio de cada sistema; un resultado por API solo vale si existe el reclamo ABIERTO (registro x_report_claim,
+// que solo crea la accion de reclamo) de esa ficha, con la misma ejecucion y el mismo usuario administrador que registra el
+// resultado, y trae la respuesta prevista en el contrato (2xx con codigo numerico para aceptar). Con el emisor y el
+// administrador en el mismo usuario esto NO autentica al emisor: impide falsificar escribiendo campos, no a quien ejecuta
+// las dos llamadas del emisor; el simulador solo en copias neutralizadas. Una resolucion manual exige soporte real
+// (PDF, PNG o JPG por su contenido, no por el nombre) y su referencia. Toda aceptacion corresponde al movimiento real de
+// la ficha (fechas) y, en TRA, a un codigo coherente con el huesped y con su principal. Un error previo de TRA solo lo
+// registra el emisor: a mano no se puede devolver una linea a "pendiente" sin "Comprobado: no recibido" con soporte.
 const PY_APPLY_ATTEMPT = String.raw`F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}
 ALLOWED = {'enviado': ('pendiente', 'en_envio'), 'aceptado': ('en_envio', 'enviado', 'incierto'), 'rechazado': ('en_envio', 'enviado', 'incierto'), 'incierto': ('en_envio', 'enviado'), 'error_previo': ('en_envio',), 'no_recibido': ('incierto', 'rechazado')}
 TARGET = {'enviado': 'enviado', 'aceptado': 'aceptado', 'rechazado': 'rechazado', 'incierto': 'incierto', 'error_previo': 'pendiente', 'no_recibido': 'pendiente'}
+CHANNELS = {'sire_entrada': ('portal_manual', 'archivo_sire'), 'sire_salida': ('portal_manual', 'archivo_sire'), 'tra': ('portal_manual', 'api_tra', 'simulador')}
+AUTO = ('api_tra', 'simulador')
+SIGNATURES = (('JVBER', ('pdf',)), ('iVBORw0KGgo', ('png',)), ('/9j/', ('jpg', 'jpeg')))
+neutral = env['ir.config_parameter'].sudo().get_param('database.is_neutralized')
+Claim = env['x_report_claim'].sudo()
+
+
+def evidence_ok(a):
+    data = a.x_evidence or ''
+    if isinstance(data, bytes):
+        data = data.decode('ascii', 'ignore')
+    name = (a.x_evidence_name or '').strip().lower()
+    ext = name.rsplit('.', 1)[-1] if '.' in name else ''
+    if len(data) < 1400:
+        return False
+    for sig, exts in SIGNATURES:
+        if data.startswith(sig) and ext in exts:
+            return True
+    return False
+
+
+def problem(a, line, cur):
+    system, ch, res = a.x_system, a.x_channel, a.x_result
+    if ch not in CHANNELS[system]:
+        return 'el canal %s no corresponde a %s' % (ch, system)
+    if cur not in ALLOWED[res]:
+        return 'Transición no permitida: %s -> %s' % (cur or 'vacío', res)
+    if res not in ('error_previo', 'no_recibido'):
+        if system != 'sire_salida' and not line.x_arrival_date:
+            return 'la ficha no tiene la llegada real registrada'
+        if system != 'sire_entrada' and not line.x_departure_date:
+            return 'la ficha no tiene la salida real registrada'
+    if ch in AUTO:
+        if ch == 'simulador' and not neutral:
+            return 'el simulador solo se admite en una copia de pruebas neutralizada'
+        if not a.create_uid.has_group('base.group_system'):
+            return 'solo el emisor (usuario administrador) registra resultados por API'
+        claim = Claim.search([('x_guest_line_id', '=', line.id), ('x_system', '=', system)], order='id desc', limit=1)
+        if cur != 'en_envio' or not a.x_run_ref or not claim or claim.x_state != 'abierto' or claim.x_run_ref != a.x_run_ref or claim.x_user_id.id != a.create_uid.id:
+            return 'no corresponde al reclamo abierto del emisor para esta ficha (misma ejecución y mismo usuario)'
+        status, code, ext = a.x_http_status or 0, (a.x_error_code or '').strip(), a.x_external_id or ''
+        if res == 'aceptado':
+            if not (200 <= status < 300) or not ext.isdigit() or code:
+                return 'un aceptado por API exige HTTP 2xx y el código numérico devuelto por TRA'
+        elif res == 'rechazado':
+            if not (400 <= status < 500) or status == 429 or not code or ext:
+                return 'un rechazado por API exige HTTP 4xx (salvo 429) y su código de error'
+        elif res == 'incierto':
+            if not code or ext:
+                return 'un incierto por API exige su código de error y ningún identificador'
+        elif res == 'error_previo':
+            if status or not code or ext:
+                return 'un error previo no tiene respuesta HTTP ni identificador y lleva su código'
+        else:
+            return 'el resultado %s no se registra por API' % res
+        if res != 'error_previo' and (a.x_reported_checkin != line.x_arrival_date or a.x_reported_checkout != line.x_departure_date):
+            return 'las fechas enviadas no coinciden con la llegada y la salida reales de la ficha'
+    else:
+        if res == 'error_previo' and system == 'tra':
+            return 'un error previo de TRA solo lo registra el emisor; registre Incierto y, tras consultar el portal, Comprobado: no recibido con su soporte'
+        if res in ('aceptado', 'rechazado', 'no_recibido'):
+            if not evidence_ok(a):
+                return 'adjunte el soporte de la consulta oficial (PDF, PNG o JPG legible, con su nombre de archivo)'
+            if res == 'aceptado':
+                if system == 'tra' and not (a.x_external_id or '').isdigit():
+                    return 'escriba en Identificador oficial el código numérico que muestra TRA'
+                if len((a.x_external_id or '').strip()) < 3:
+                    return 'escriba en Identificador oficial la referencia de la consulta oficial'
+            elif len((a.x_note or '').strip()) < 10:
+                return 'escriba en Nota la referencia de la consulta (fecha, pantalla o radicado)'
+    if res == 'aceptado':
+        if system == 'tra' and (a.x_reported_checkin != line.x_arrival_date or a.x_reported_checkout != line.x_departure_date):
+            return 'las fechas de TRA (check-in y check-out reportados) deben ser la llegada y la salida reales de la ficha'
+        if system == 'sire_entrada' and a.x_reported_checkin != line.x_arrival_date:
+            return 'la fecha reportada a SIRE (Check-in reportado) debe ser la llegada real'
+        if system == 'sire_salida' and a.x_reported_checkout != line.x_departure_date:
+            return 'la fecha reportada a SIRE (Check-out reportado) debe ser la salida real'
+        if system == 'tra' and line.x_is_main:
+            if line.x_tra_external_id and line.x_tra_external_id != a.x_external_id:
+                return 'el código no coincide con el ya registrado para este huésped'
+            if env['x_guests_line'].sudo().search_count([('x_tra_external_id', '=', a.x_external_id), ('id', '!=', line.id)]):
+                return 'el código ya está registrado en otro huésped'
+        if system == 'tra' and not line.x_is_main:
+            mains = line.x_sale_order_id.x_guest_line_ids.filtered(lambda x: x.x_is_main)
+            if len(mains) != 1 or mains.x_tra_state != 'aceptado' or not mains.x_tra_external_id:
+                return 'el huésped principal de la estancia aún no está aceptado en TRA'
+    return False
+
+
 for a in records:
     line = a.x_guest_line_id
     f = F[a.x_system]
-    cur = line[f]
-    if cur not in ALLOWED[a.x_result]:
-        raise UserError('Transición no permitida (%s): %s -> %s' % (a.x_system, cur, a.x_result))
-    if a.x_result == 'aceptado' and a.x_channel in ('portal_manual', 'archivo_sire') and not a.x_evidence:
-        raise UserError('Para marcar aceptado adjunte la evidencia de la consulta oficial.')
-    if a.x_system == 'tra' and a.x_result == 'aceptado' and line.x_is_main and not a.x_external_id and a.x_channel in ('api_tra', 'simulador'):
-        raise UserError('Falta el identificador devuelto por TRA para el huésped principal.')
-    if a.x_system == 'tra' and a.x_result == 'aceptado' and not (a.x_reported_checkin and a.x_reported_checkout):
-        raise UserError('Falta registrar las fechas de check-in y check-out reportadas a TRA.')
+    why = problem(a, line, line[f])
+    if why:
+        raise UserError('Resultado no aplicado (%s, huésped %s): %s.' % (a.x_system, line.id, why))
     vals = {f: TARGET[a.x_result], 'x_last_error': a.x_error_code or False}
     if a.x_system == 'tra' and a.x_result == 'aceptado':
         vals['x_tra_rep_checkin'] = a.x_reported_checkin
         vals['x_tra_rep_checkout'] = a.x_reported_checkout
-    if a.x_system == 'tra' and a.x_external_id and line.x_is_main:
-        vals['x_tra_external_id'] = a.x_external_id
-    line.write(vals)`;
+        if line.x_is_main:
+            vals['x_tra_external_id'] = a.x_external_id
+    line.write(vals)
+    Claim.search([('x_guest_line_id', '=', line.id), ('x_system', '=', a.x_system), ('x_state', '=', 'abierto')]).write({'x_state': 'cerrado', 'x_attempt_id': a.id})`;
+
+// Guardia de la ficha (automatizacion au_line_guard, al crear o al cambiar estos campos): nadie, tampoco el administrador
+// por RPC, puede poner a mano un estado SIRE/TRA, el codigo TRA o las fechas aceptadas. Cada estado reportado debe ser el
+// del ULTIMO resultado registrado de ese sistema; volver a pendiente o en envio solo tras "error previo" o "no recibido";
+// nunca se sale de un estado abierto o reportado hacia vacio o "no aplica"; y salir de "en envio" o de un estado reportado
+// exige un resultado registrado en ESTA transaccion (ensayo en copia 10/12: el administrador devolvia a mano una ficha "en
+// envio" a "pendiente", lo que permitiria reenviar). Usa old_values (valor anterior, Odoo 17+) y la hora de la transaccion.
+const PY_LINE_GUARD = String.raw`F = (('sire_entrada', 'x_sire_in_state'), ('sire_salida', 'x_sire_out_state'), ('tra', 'x_tra_state'))
+TARGET = {'enviado': 'enviado', 'aceptado': 'aceptado', 'rechazado': 'rechazado', 'incierto': 'incierto', 'error_previo': 'pendiente', 'no_recibido': 'pendiente'}
+REPORTED = ('enviado', 'aceptado', 'rechazado', 'incierto')
+OPEN = ('pendiente', 'en_envio')
+BACK = ('error_previo', 'no_recibido')
+old_values = env.context.get('old_values') or {}
+Attempt = env['x_report_attempt'].sudo()
+Claim = env['x_report_claim'].sudo()
+now = env.cr.now()
+errors = []
+for r in records:
+    old = old_values.get(r.id) or {}
+    for system, f in F:
+        st = r[f]
+        prev = old.get(f, st)
+        last = Attempt.search([('x_guest_line_id', '=', r.id), ('x_system', '=', system)], order='id desc', limit=1)
+        if prev != st and prev in ('en_envio',) + REPORTED and not (last and last.create_date == now and TARGET[last.x_result] == st):
+            errors.append('linea %s, %s: %s -> %s sin un resultado registrado ahora' % (r.id, system, prev, st or 'vacío'))
+        elif prev != st and prev in OPEN + REPORTED and st not in OPEN + REPORTED:
+            errors.append('linea %s, %s: %s -> %s' % (r.id, system, prev, st or 'vacío'))
+        elif st in REPORTED and (not last or TARGET[last.x_result] != st):
+            errors.append('linea %s, %s = %s sin un resultado registrado que lo respalde' % (r.id, system, st))
+        elif st in OPEN and last and last.x_result not in BACK:
+            errors.append('linea %s, %s = %s contradice el último resultado registrado (%s)' % (r.id, system, st, last.x_result))
+        elif st not in OPEN + REPORTED and last:
+            errors.append('linea %s, %s = %s con resultados ya registrados' % (r.id, system, st or 'vacío'))
+        elif st == 'en_envio' and system == 'tra' and not Claim.search_count([('x_guest_line_id', '=', r.id), ('x_system', '=', 'tra'), ('x_state', '=', 'abierto')]):
+            errors.append('linea %s, tra en envío sin un reclamo abierto de la acción de reclamo' % r.id)
+        elif st == 'en_envio' and system != 'tra' and r.x_claim_ref != 'archivo-sire':
+            errors.append('linea %s, %s en envío sin archivo SIRE generado' % (r.id, system))
+    acc = Attempt
+    if r.x_tra_state == 'aceptado':
+        acc = Attempt.search([('x_guest_line_id', '=', r.id), ('x_system', '=', 'tra'), ('x_result', '=', 'aceptado')], order='id desc', limit=1)
+    if (r.x_tra_external_id or False) != ((acc.x_external_id if r.x_is_main else False) or False):
+        errors.append('linea %s: el código TRA solo lo escribe un resultado aceptado' % r.id)
+    if (r.x_tra_rep_checkin or False) != (acc.x_reported_checkin or False) or (r.x_tra_rep_checkout or False) != (acc.x_reported_checkout or False):
+        errors.append('linea %s: las fechas aceptadas por TRA solo las escribe un resultado aceptado' % r.id)
+if errors:
+    raise UserError('Cambio no permitido: los estados SIRE/TRA, el código TRA y las fechas aceptadas solo cambian registrando un resultado con su soporte.\n' + '\n'.join(errors))`;
 
 const PY_SIRE_EXPORT = String.raw`lines = records
 if not lines:
@@ -915,8 +1073,9 @@ export const SERVER_ACTIONS = [
   { xmlid: 'sa_arrive', name: '[SIRE/TRA] Registrar llegada real', model: 'x_guests_line', bind: true, code: PY_ARRIVE },
   { xmlid: 'sa_depart', name: '[SIRE/TRA] Registrar salida real', model: 'x_guests_line', bind: true, code: PY_DEPART },
   { xmlid: 'sa_fix_move', name: '[SIRE/TRA] Corregir llegada/salida', model: 'x_guests_line', bind: true, code: PY_FIX_MOVE },
-  { xmlid: 'sa_claim', name: '[SIRE/TRA] Reclamar obligación (emisor)', model: 'x_guests_line', code: PY_CLAIM },
+  { xmlid: 'sa_claim', name: '[SIRE/TRA] Reclamar obligación (emisor)', model: 'x_guests_line', groups: ['base.group_system'], code: PY_CLAIM },
   { xmlid: 'sa_apply_attempt', name: '[SIRE/TRA] Aplicar intento', model: 'x_report_attempt', code: PY_APPLY_ATTEMPT },
+  { xmlid: 'sa_line_guard', name: '[SIRE/TRA] Guardia: estados solo por resultados registrados', model: 'x_guests_line', code: PY_LINE_GUARD },
   { xmlid: 'sa_sire_export', name: '[SIRE/TRA] Generar archivo SIRE', model: 'x_guests_line', bind: true, code: PY_SIRE_EXPORT },
   { xmlid: 'sa_sire_mark', name: '[SIRE/TRA] Marcar cargado en portal SIRE', model: 'x_guests_line', bind: true, code: PY_SIRE_MARK },
   // groups: sin grupo, Odoo exige permiso de escritura sobre el modelo para ejecutar la accion, y nadie lo tiene
@@ -931,6 +1090,9 @@ export const AUTOMATIONS = [
   // Reserva confirmada (state = sale) que viene de Smoobu. Dispara al confirmarse o al completar fechas; un borrador no la activa.
   { xmlid: 'au_invite', name: '[SIRE/TRA] Preparar enlace al ingresar la reserva Smoobu y revocarlo al cancelar', model: 'sale.order', trigger: 'on_create_or_write', triggerFields: ['state', 'x_reservation_status', 'x_checkin', 'x_checkout', 'partner_id'], domain: "['&', ('x_pms_reference', 'ilike', 'SMOOBU-'), '|', ('state', 'in', ['draft', 'sent', 'sale', 'cancel']), ('x_reservation_status', 'in', ['cancelled', 'no_show'])]", action: 'sa_invite_auto' },
   { xmlid: 'au_attempt', name: '[SIRE/TRA] Aplicar intento registrado', model: 'x_report_attempt', trigger: 'on_create', triggerFields: [], domain: '', action: 'sa_apply_attempt' },
+  // Guardia de la ficha (10/12/2026): sin ella, cualquiera con escritura sobre x_guests_line podia poner "aceptado" o un codigo TRA
+  // a mano y eludir la aplicacion de resultados. Al crear se evaluan todos los campos (old_values vacio).
+  { xmlid: 'au_line_guard', name: '[SIRE/TRA] Guardia: estados solo por resultados registrados', model: 'x_guests_line', trigger: 'on_create_or_write', triggerFields: ['x_tra_state', 'x_sire_in_state', 'x_sire_out_state', 'x_tra_external_id', 'x_tra_rep_checkin', 'x_tra_rep_checkout'], domain: '', action: 'sa_line_guard' },
   { xmlid: 'au_amount_guard', name: '[SIRE/TRA] Importe: rechazar estado o confirmación al crear', model: 'x_tra_amount', trigger: 'on_create', triggerFields: [], domain: "['|', '|', ('x_state', '!=', False), ('x_confirmed_by', '!=', False), ('x_confirmed_at', '!=', False)]", action: 'sa_amount_guard' },
 ];
 

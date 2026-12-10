@@ -7,6 +7,7 @@ import { applyMotivo, planMotivo, revertMotivo, verifyMotivo } from './delta-mot
 import { applySire, planSire, revertSire, verifySire } from './delta-sire-2026-12-07.mjs';
 import { applyFormMap, planFormMap, revertFormMap, verifyFormMap } from './delta-form-map-2026-12-08.mjs';
 import { applyMoveDate, planMoveDate, revertMoveDate, verifyMoveDate } from './delta-movimiento-fecha-2026-12-09.mjs';
+import { applyAttempt, inventoryAttempts, planAttempt, revertAttempt, verifyAttempt } from './delta-intento-2026-12-10.mjs';
 
 /**
  * Procedimiento ESPECIFICO de produccion (atheron1.odoo.com), en la sesion de administrador del navegador.
@@ -26,7 +27,7 @@ import { applyMoveDate, planMoveDate, revertMoveDate, verifyMoveDate } from './d
 export function bootProduction(win, approval) {
   const db = assertProductionBrowserTarget(win.location.hostname, approval);
   const odoo = createBrowserOdoo(win.fetch.bind(win));
-  const state = { snapshot: null, plan: null, delta: null, motivo: null, sire: null, sireCatalog: null, formMap: null, moveDate: null };
+  const state = { snapshot: null, plan: null, delta: null, motivo: null, sire: null, sireCatalog: null, formMap: null, moveDate: null, attempt: null, inventory: null };
   const ownAutomation = async (xmlid) => {
     if (!AUTOMATIONS.some((a) => a.xmlid === xmlid)) throw Object.assign(new Error('NOT_OUR_AUTOMATION'), { code: 'NOT_OUR_AUTOMATION' });
     const r = await odoo.searchRead('ir.model.data', [['module', '=', NS], ['name', '=', xmlid], ['model', '=', 'base.automation']], ['res_id']);
@@ -104,6 +105,27 @@ export function bootProduction(win, approval) {
     },
     verifyMoveDate: () => verifyMoveDate(odoo),
     revertMoveDate: (backup) => revertMoveDate(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
+    /** 212 endurecida (10/12/2026): inventario y plan de solo lectura, aplicar (codigos + guardia activa), verificar, revertir. */
+    async inventoryAttempts() { state.inventory = await inventoryAttempts(odoo); return state.inventory; },
+    async planAttempt() { state.attempt = await planAttempt(odoo); return state.attempt; },
+    attemptBackup() { return state.attempt ? JSON.stringify(state.attempt.backup) : null; },
+    async applyAttempt(log = () => {}) {
+      if (!state.snapshot) throw Object.assign(new Error('SNAPSHOT_REQUIRED'), { code: 'SNAPSHOT_REQUIRED' });
+      if (!state.inventory) throw Object.assign(new Error('INVENTORY_REQUIRED'), { code: 'INVENTORY_REQUIRED' });
+      if (!state.attempt || state.attempt.blocked.length || !state.attempt.changes.length) throw Object.assign(new Error('CLEAN_ATTEMPT_PLAN_REQUIRED'), { code: 'CLEAN_ATTEMPT_PLAN_REQUIRED' });
+      return applyAttempt(odoo, state.attempt, { log });
+    },
+    verifyAttempt: () => verifyAttempt(odoo),
+    /** Activar la 212 solo con el delta verificado en esta sesion (paso aparte, con su aprobacion). */
+    async activateAttempt() {
+      const v = await verifyAttempt(odoo);
+      if (!v.ok) throw Object.assign(new Error('ATTEMPT_DELTA_NOT_VERIFIED'), { code: 'ATTEMPT_DELTA_NOT_VERIFIED', detail: v });
+      const id = await ownAutomation('au_attempt');
+      await odoo.write('base.automation', [id], { active: true });
+      const [r] = await odoo.searchRead('base.automation', [['id', '=', id], ['active', 'in', [true, false]]], ['name', 'active']);
+      return r;
+    },
+    revertAttempt: (backup) => revertAttempt(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
     revertSire: (backup, catalog = state.sireCatalog) => revertSire(odoo, catalog, typeof backup === 'string' ? JSON.parse(backup) : backup),
     revertDelta: (backup) => revertDelta(odoo, typeof backup === 'string' ? JSON.parse(backup) : backup),
     disable: (opts = {}) => disableManifest(odoo, opts),
