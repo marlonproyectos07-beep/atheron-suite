@@ -108,6 +108,27 @@ test('delta 212: deriva o nombre ajeno bloquean; revertir exige estar en el obje
   assert.equal(o.writes.length, 0);
 });
 
+test('Odoo exige restrict o cascade en todo many2one obligatorio (rechazo real en la copia del 10/12)', async () => {
+  const { FIELDS } = await import('../src/sire-tra/manifest.mjs');
+  const bad = FIELDS.filter((f) => f[2] === 'many2one' && f[4].required && !['restrict', 'cascade'].includes(f[4].on_delete)).map((f) => `${f[0]}.${f[1]}`);
+  assert.deepEqual(bad, []);
+});
+
+test('reanudar una aplicacion parcial: con el modelo ya creado propone solo los campos que faltan', async () => {
+  const o = fakeOdoo();
+  const plan = await planAttempt(o);
+  await applyAttempt(o, plan);
+  const f = o.t['ir.model.fields'].filter((x) => x.model === 'x_report_claim' && ['x_user_id', 'x_state'].includes(x.name));
+  // como en la copia: la creacion de x_user_id fallo, asi que ni el campo ni su xmlid existen (ni lo que venia despues)
+  o.t['ir.model.fields'] = o.t['ir.model.fields'].filter((x) => !f.includes(x));
+  o.t['ir.model.data'] = o.t['ir.model.data'].filter((d) => !['field_x_report_claim__x_user_id', 'field_x_report_claim__x_state'].includes(d.name));
+  const re = await planAttempt(o);
+  assert.deepEqual(re.changes.map((c) => c.kind + (c.name ? ':' + c.name : '')), ['create_field:x_user_id', 'create_field:x_state']);
+  await applyAttempt(o, re);
+  assert.equal((await verifyAttempt(o)).ok, true);
+  assert.equal(o.t['ir.model.fields'].filter((x) => x.model === 'x_report_claim').length, 7, 'sin duplicados');
+});
+
 test('inventario previo a activar: cuenta estados, reclamos y codigos; la 212 solo procesa intentos nuevos', async () => {
   const o = fakeOdoo();
   o.t['x_guests_line'].push({ id: 9, x_tra_state: 'en_envio', x_claim_ref: 'R@2' });
