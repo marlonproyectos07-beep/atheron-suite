@@ -235,7 +235,7 @@ const FIELDS = [
   ['x_report_claim', 'x_guest_line_id', 'many2one', 'Huésped', { relation: 'x_guests_line', required: true, on_delete: 'restrict' }],
   ['x_report_claim', 'x_system', 'selection', 'Sistema', { required: true, selection: sel(['tra', 'TRA']) }],
   ['x_report_claim', 'x_run_ref', 'char', 'Ejecución', { required: true }],
-  ['x_report_claim', 'x_user_id', 'many2one', 'Usuario que reclama', { relation: 'res.users', required: true }],
+  ['x_report_claim', 'x_user_id', 'many2one', 'Usuario que reclama', { relation: 'res.users', required: true, on_delete: 'restrict' }],
   ['x_report_claim', 'x_state', 'selection', 'Estado', { required: true, selection: sel(['abierto', 'Abierto'], ['cerrado', 'Cerrado por un resultado'], ['sustituido', 'Sustituido']) }],
   ['x_report_claim', 'x_attempt_id', 'many2one', 'Resultado que lo cierra', { relation: 'x_report_attempt' }],
   ['x_guests_line', 'x_attempt_ids', 'one2many', 'Intentos', { relation: 'x_report_attempt', relation_field: 'x_guest_line_id', readonly: true }],
