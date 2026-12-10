@@ -948,7 +948,9 @@ for a in records:
 // Guardia de la ficha (automatizacion au_line_guard, al crear o al cambiar estos campos): nadie, tampoco el administrador
 // por RPC, puede poner a mano un estado SIRE/TRA, el codigo TRA o las fechas aceptadas. Cada estado reportado debe ser el
 // del ULTIMO resultado registrado de ese sistema; volver a pendiente o en envio solo tras "error previo" o "no recibido";
-// nunca se sale de un estado abierto o reportado hacia vacio o "no aplica". Usa old_values (valor anterior, Odoo 17+).
+// nunca se sale de un estado abierto o reportado hacia vacio o "no aplica"; y salir de "en envio" o de un estado reportado
+// exige un resultado registrado en ESTA transaccion (ensayo en copia 10/12: el administrador devolvia a mano una ficha "en
+// envio" a "pendiente", lo que permitiria reenviar). Usa old_values (valor anterior, Odoo 17+) y la hora de la transaccion.
 const PY_LINE_GUARD = String.raw`F = (('sire_entrada', 'x_sire_in_state'), ('sire_salida', 'x_sire_out_state'), ('tra', 'x_tra_state'))
 TARGET = {'enviado': 'enviado', 'aceptado': 'aceptado', 'rechazado': 'rechazado', 'incierto': 'incierto', 'error_previo': 'pendiente', 'no_recibido': 'pendiente'}
 REPORTED = ('enviado', 'aceptado', 'rechazado', 'incierto')
@@ -956,6 +958,7 @@ OPEN = ('pendiente', 'en_envio')
 BACK = ('error_previo', 'no_recibido')
 old_values = env.context.get('old_values') or {}
 Attempt = env['x_report_attempt'].sudo()
+now = env.cr.now()
 errors = []
 for r in records:
     old = old_values.get(r.id) or {}
@@ -963,7 +966,9 @@ for r in records:
         st = r[f]
         prev = old.get(f, st)
         last = Attempt.search([('x_guest_line_id', '=', r.id), ('x_system', '=', system)], order='id desc', limit=1)
-        if prev != st and prev in OPEN + REPORTED and st not in OPEN + REPORTED:
+        if prev != st and prev in ('en_envio',) + REPORTED and not (last and last.create_date == now and TARGET[last.x_result] == st):
+            errors.append('linea %s, %s: %s -> %s sin un resultado registrado ahora' % (r.id, system, prev, st or 'vacío'))
+        elif prev != st and prev in OPEN + REPORTED and st not in OPEN + REPORTED:
             errors.append('linea %s, %s: %s -> %s' % (r.id, system, prev, st or 'vacío'))
         elif st in REPORTED and (not last or TARGET[last.x_result] != st):
             errors.append('linea %s, %s = %s sin un resultado registrado que lo respalde' % (r.id, system, st))
