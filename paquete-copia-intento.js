@@ -103,6 +103,9 @@ const MODELS = [
   { model: 'x_establishment', name: 'Establecimiento SIRE/TRA' },
   { model: 'x_report_attempt', name: 'Intento de reporte SIRE/TRA' },
   { model: 'x_tra_amount', name: 'Importe pagado confirmado (TRA)' },
+  // 10/12/2026: reclamo de envio TRA como registro propio, creado solo por la accion de reclamo (sudo). Nadie lo crea, edita
+  // ni borra por la interfaz o por RPC (permiso solo de lectura): escribir campos de la ficha no basta para simular un envio.
+  { model: 'x_report_claim', name: 'Reclamo de envío TRA (técnico)' },
 ];
 
 /** [modelo, campo, tipo, etiqueta, extra] */
@@ -228,6 +231,13 @@ const FIELDS = [
   ['x_report_attempt', 'x_evidence', 'binary', 'Evidencia', {}],
   ['x_report_attempt', 'x_evidence_name', 'char', 'Nombre de la evidencia', {}],
   ['x_report_attempt', 'x_note', 'text', 'Nota', {}],
+  ['x_report_claim', 'x_name', 'char', 'Descripción', {}],
+  ['x_report_claim', 'x_guest_line_id', 'many2one', 'Huésped', { relation: 'x_guests_line', required: true, on_delete: 'restrict' }],
+  ['x_report_claim', 'x_system', 'selection', 'Sistema', { required: true, selection: sel(['tra', 'TRA']) }],
+  ['x_report_claim', 'x_run_ref', 'char', 'Ejecución', { required: true }],
+  ['x_report_claim', 'x_user_id', 'many2one', 'Usuario que reclama', { relation: 'res.users', required: true }],
+  ['x_report_claim', 'x_state', 'selection', 'Estado', { required: true, selection: sel(['abierto', 'Abierto'], ['cerrado', 'Cerrado por un resultado'], ['sustituido', 'Sustituido']) }],
+  ['x_report_claim', 'x_attempt_id', 'many2one', 'Resultado que lo cierra', { relation: 'x_report_attempt' }],
   ['x_guests_line', 'x_attempt_ids', 'one2many', 'Intentos', { relation: 'x_report_attempt', relation_field: 'x_guest_line_id', readonly: true }],
   // --- importe pagado confirmado (campo "costo" de TRA). NO es un pago contable ni lo crea: registra lo efectivamente
   // pagado con su evidencia, moneda y fecha de corte. Sin estado confirmado (accion sa_amount_confirm) el emisor bloquea.
@@ -255,6 +265,8 @@ const ACLS = [
   { xmlid: 'acl_establishment_admin', model: 'x_establishment', group: 'base.group_system', perms: [1, 1, 1, 0] },
   // solo leer y crear: el historial no se edita ni se borra desde la interfaz (el administrador puede cambiar esta regla)
   { xmlid: 'acl_attempt_user', model: 'x_report_attempt', group: 'base.group_user', perms: [1, 0, 1, 0] },
+  // reclamos: solo lectura para todos (tambien el administrador); los crea y cierra el codigo de servidor con sudo
+  { xmlid: 'acl_claim_user', model: 'x_report_claim', group: 'base.group_user', perms: [1, 0, 0, 0] },
   // importes: leer y crear; confirmar o anular solo por sus acciones (dejan quien y cuando). Nadie edita ni borra,
   // tampoco el administrador (defecto D2 demostrado en la copia el 18/11/2026: el admin podia cambiar un confirmado).
   { xmlid: 'acl_amount_user', model: 'x_tra_amount', group: 'base.group_user', perms: [1, 0, 1, 0] },
@@ -814,30 +826,37 @@ for r in records:
     r.write(vals)
     note(r, text)`;
 
-const PY_CLAIM = String.raw`F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}
+// Reclamo TRA del emisor (solo administradores: groups base.group_system). Crea un registro x_report_claim (sudo) con la
+// ejecucion y el usuario; la ficha pasa a "en envio". Ya no escribe x_claim_ref: ese campo queda solo para el archivo SIRE,
+// asi un reclamo TRA y un archivo SIRE de la misma ficha no se pisan (ensayo 10/12).
+const PY_CLAIM = String.raw`F = {'tra': 'x_tra_state'}
 system = env.context.get('ath_system')
 ref = env.context.get('ath_run_ref') or ''
 if system not in F or not ref:
     raise UserError('Parametros de reclamo inválidos')
 f = F[system]
+Claim = env['x_report_claim'].sudo()
 claimed = []
 for r in records:
     r.write({'x_lock_rev': (r.x_lock_rev or 0) + 1})
     ok = r[f] == 'pendiente' and bool(r.x_arrival_date)
-    if ok and system == 'tra' and not r.x_is_main:
+    if ok and not r.x_is_main:
         main = r.x_sale_order_id.x_guest_line_ids.filtered(lambda x: x.x_is_main)
         ok = bool(main) and main[0].x_tra_state == 'aceptado' and bool(main[0].x_tra_external_id)
     if ok:
-        # el reclamo guarda la ejecucion y el usuario que reclama: solo ese usuario puede registrar su resultado por API
-        r.write({f: 'en_envio', 'x_claim_ref': '%s@%s' % (ref, env.uid)})
+        Claim.search([('x_guest_line_id', '=', r.id), ('x_system', '=', system), ('x_state', '=', 'abierto')]).write({'x_state': 'sustituido'})
+        Claim.create({'x_name': 'Reclamo %s %s' % (system, ref), 'x_guest_line_id': r.id, 'x_system': system, 'x_run_ref': ref, 'x_user_id': env.uid, 'x_state': 'abierto'})
+        r.write({f: 'en_envio'})
         claimed.append(r.id)
 action = {'claimed': claimed}`;
 
 // Aplicar un resultado registrado (automatizacion au_attempt, al crear). Endurecido el 10/12/2026 tras el ensayo en copia
 // del 09/12: un intento creado a mano con canal "API TRA" llevaba un acompanante de incierto a aceptado solo con fechas.
-// Reglas: canal propio de cada sistema; un resultado por API solo vale si lo registra el MISMO usuario administrador que
-// reclamo la linea en esa ejecucion (x_claim_ref = ejecucion@usuario) y trae la respuesta prevista en el contrato (2xx con
-// codigo numerico para aceptar); el simulador solo en copias neutralizadas. Una resolucion manual exige soporte real
+// Reglas: canal propio de cada sistema; un resultado por API solo vale si existe el reclamo ABIERTO (registro x_report_claim,
+// que solo crea la accion de reclamo) de esa ficha, con la misma ejecucion y el mismo usuario administrador que registra el
+// resultado, y trae la respuesta prevista en el contrato (2xx con codigo numerico para aceptar). Con el emisor y el
+// administrador en el mismo usuario esto NO autentica al emisor: impide falsificar escribiendo campos, no a quien ejecuta
+// las dos llamadas del emisor; el simulador solo en copias neutralizadas. Una resolucion manual exige soporte real
 // (PDF, PNG o JPG por su contenido, no por el nombre) y su referencia. Toda aceptacion corresponde al movimiento real de
 // la ficha (fechas) y, en TRA, a un codigo coherente con el huesped y con su principal. Un error previo de TRA solo lo
 // registra el emisor: a mano no se puede devolver una linea a "pendiente" sin "Comprobado: no recibido" con soporte.
@@ -848,6 +867,7 @@ CHANNELS = {'sire_entrada': ('portal_manual', 'archivo_sire'), 'sire_salida': ('
 AUTO = ('api_tra', 'simulador')
 SIGNATURES = (('JVBER', ('pdf',)), ('iVBORw0KGgo', ('png',)), ('/9j/', ('jpg', 'jpeg')))
 neutral = env['ir.config_parameter'].sudo().get_param('database.is_neutralized')
+Claim = env['x_report_claim'].sudo()
 
 
 def evidence_ok(a):
@@ -880,8 +900,9 @@ def problem(a, line, cur):
             return 'el simulador solo se admite en una copia de pruebas neutralizada'
         if not a.create_uid.has_group('base.group_system'):
             return 'solo el emisor (usuario administrador) registra resultados por API'
-        if cur != 'en_envio' or not a.x_run_ref or line.x_claim_ref != '%s@%s' % (a.x_run_ref, a.create_uid.id):
-            return 'no corresponde al reclamo vigente del emisor para esta ficha'
+        claim = Claim.search([('x_guest_line_id', '=', line.id), ('x_system', '=', system)], order='id desc', limit=1)
+        if cur != 'en_envio' or not a.x_run_ref or not claim or claim.x_state != 'abierto' or claim.x_run_ref != a.x_run_ref or claim.x_user_id.id != a.create_uid.id:
+            return 'no corresponde al reclamo abierto del emisor para esta ficha (misma ejecución y mismo usuario)'
         status, code, ext = a.x_http_status or 0, (a.x_error_code or '').strip(), a.x_external_id or ''
         if res == 'aceptado':
             if not (200 <= status < 300) or not ext.isdigit() or code:
@@ -943,7 +964,8 @@ for a in records:
         vals['x_tra_rep_checkout'] = a.x_reported_checkout
         if line.x_is_main:
             vals['x_tra_external_id'] = a.x_external_id
-    line.write(vals)`;
+    line.write(vals)
+    Claim.search([('x_guest_line_id', '=', line.id), ('x_system', '=', a.x_system), ('x_state', '=', 'abierto')]).write({'x_state': 'cerrado', 'x_attempt_id': a.id})`;
 
 // Guardia de la ficha (automatizacion au_line_guard, al crear o al cambiar estos campos): nadie, tampoco el administrador
 // por RPC, puede poner a mano un estado SIRE/TRA, el codigo TRA o las fechas aceptadas. Cada estado reportado debe ser el
@@ -958,6 +980,7 @@ OPEN = ('pendiente', 'en_envio')
 BACK = ('error_previo', 'no_recibido')
 old_values = env.context.get('old_values') or {}
 Attempt = env['x_report_attempt'].sudo()
+Claim = env['x_report_claim'].sudo()
 now = env.cr.now()
 errors = []
 for r in records:
@@ -976,8 +999,10 @@ for r in records:
             errors.append('linea %s, %s = %s contradice el último resultado registrado (%s)' % (r.id, system, st, last.x_result))
         elif st not in OPEN + REPORTED and last:
             errors.append('linea %s, %s = %s con resultados ya registrados' % (r.id, system, st or 'vacío'))
-        elif st == 'en_envio' and not r.x_claim_ref:
-            errors.append('linea %s, %s en envío sin reclamo' % (r.id, system))
+        elif st == 'en_envio' and system == 'tra' and not Claim.search_count([('x_guest_line_id', '=', r.id), ('x_system', '=', 'tra'), ('x_state', '=', 'abierto')]):
+            errors.append('linea %s, tra en envío sin un reclamo abierto de la acción de reclamo' % r.id)
+        elif st == 'en_envio' and system != 'tra' and r.x_claim_ref != 'archivo-sire':
+            errors.append('linea %s, %s en envío sin archivo SIRE generado' % (r.id, system))
     acc = Attempt
     if r.x_tra_state == 'aceptado':
         acc = Attempt.search([('x_guest_line_id', '=', r.id), ('x_system', '=', 'tra'), ('x_result', '=', 'aceptado')], order='id desc', limit=1)
@@ -1138,7 +1163,7 @@ const SERVER_ACTIONS = [
   { xmlid: 'sa_arrive', name: '[SIRE/TRA] Registrar llegada real', model: 'x_guests_line', bind: true, code: PY_ARRIVE },
   { xmlid: 'sa_depart', name: '[SIRE/TRA] Registrar salida real', model: 'x_guests_line', bind: true, code: PY_DEPART },
   { xmlid: 'sa_fix_move', name: '[SIRE/TRA] Corregir llegada/salida', model: 'x_guests_line', bind: true, code: PY_FIX_MOVE },
-  { xmlid: 'sa_claim', name: '[SIRE/TRA] Reclamar obligación (emisor)', model: 'x_guests_line', code: PY_CLAIM },
+  { xmlid: 'sa_claim', name: '[SIRE/TRA] Reclamar obligación (emisor)', model: 'x_guests_line', groups: ['base.group_system'], code: PY_CLAIM },
   { xmlid: 'sa_apply_attempt', name: '[SIRE/TRA] Aplicar intento', model: 'x_report_attempt', code: PY_APPLY_ATTEMPT },
   { xmlid: 'sa_line_guard', name: '[SIRE/TRA] Guardia: estados solo por resultados registrados', model: 'x_guests_line', code: PY_LINE_GUARD },
   { xmlid: 'sa_sire_export', name: '[SIRE/TRA] Generar archivo SIRE', model: 'x_guests_line', bind: true, code: PY_SIRE_EXPORT },
@@ -2256,56 +2281,99 @@ async function revertMoveDate(odoo, backup) {
   return { id: MOVE_DATE_DELTA_ID, reverted: { views: backup.views.length, actions: backup.actions.length, computes: backup.computes.length }, kept: 'campos nuevos y sus datos' };
 }
 
-// Base de main 7b0a18d (produccion verificada el 09/12/2026): codigo actual de sa_apply_attempt y sa_claim.
+// Base de main 7b0a18d (produccion verificada el 09/12 y el 10/12/2026): codigo y grupos actuales de sa_apply_attempt y sa_claim.
 // Generado, no editar a mano: cualquier otro valor en Odoo es DERIVA y bloquea el delta.
-const BASE_ATTEMPT = {"actions":{"sa_apply_attempt":{"name":"[SIRE/TRA] Aplicar intento","code":"F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}\nALLOWED = {'enviado': ('pendiente', 'en_envio'), 'aceptado': ('en_envio', 'enviado', 'incierto'), 'rechazado': ('en_envio', 'enviado', 'incierto'), 'incierto': ('en_envio', 'enviado'), 'error_previo': ('en_envio',), 'no_recibido': ('incierto', 'rechazado')}\nTARGET = {'enviado': 'enviado', 'aceptado': 'aceptado', 'rechazado': 'rechazado', 'incierto': 'incierto', 'error_previo': 'pendiente', 'no_recibido': 'pendiente'}\nfor a in records:\n    line = a.x_guest_line_id\n    f = F[a.x_system]\n    cur = line[f]\n    if cur not in ALLOWED[a.x_result]:\n        raise UserError('Transición no permitida (%s): %s -> %s' % (a.x_system, cur, a.x_result))\n    if a.x_result == 'aceptado' and a.x_channel in ('portal_manual', 'archivo_sire') and not a.x_evidence:\n        raise UserError('Para marcar aceptado adjunte la evidencia de la consulta oficial.')\n    if a.x_system == 'tra' and a.x_result == 'aceptado' and line.x_is_main and not a.x_external_id and a.x_channel in ('api_tra', 'simulador'):\n        raise UserError('Falta el identificador devuelto por TRA para el huésped principal.')\n    if a.x_system == 'tra' and a.x_result == 'aceptado' and not (a.x_reported_checkin and a.x_reported_checkout):\n        raise UserError('Falta registrar las fechas de check-in y check-out reportadas a TRA.')\n    vals = {f: TARGET[a.x_result], 'x_last_error': a.x_error_code or False}\n    if a.x_system == 'tra' and a.x_result == 'aceptado':\n        vals['x_tra_rep_checkin'] = a.x_reported_checkin\n        vals['x_tra_rep_checkout'] = a.x_reported_checkout\n    if a.x_system == 'tra' and a.x_external_id and line.x_is_main:\n        vals['x_tra_external_id'] = a.x_external_id\n    line.write(vals)"},"sa_claim":{"name":"[SIRE/TRA] Reclamar obligación (emisor)","code":"F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}\nsystem = env.context.get('ath_system')\nref = env.context.get('ath_run_ref') or ''\nif system not in F or not ref:\n    raise UserError('Parametros de reclamo inválidos')\nf = F[system]\nclaimed = []\nfor r in records:\n    r.write({'x_lock_rev': (r.x_lock_rev or 0) + 1})\n    ok = r[f] == 'pendiente' and bool(r.x_arrival_date)\n    if ok and system == 'tra' and not r.x_is_main:\n        main = r.x_sale_order_id.x_guest_line_ids.filtered(lambda x: x.x_is_main)\n        ok = bool(main) and main[0].x_tra_state == 'aceptado' and bool(main[0].x_tra_external_id)\n    if ok:\n        r.write({f: 'en_envio', 'x_claim_ref': ref})\n        claimed.append(r.id)\naction = {'claimed': claimed}"}}};
+const BASE_ATTEMPT = {"actions":{"sa_apply_attempt":{"name":"[SIRE/TRA] Aplicar intento","code":"F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}\nALLOWED = {'enviado': ('pendiente', 'en_envio'), 'aceptado': ('en_envio', 'enviado', 'incierto'), 'rechazado': ('en_envio', 'enviado', 'incierto'), 'incierto': ('en_envio', 'enviado'), 'error_previo': ('en_envio',), 'no_recibido': ('incierto', 'rechazado')}\nTARGET = {'enviado': 'enviado', 'aceptado': 'aceptado', 'rechazado': 'rechazado', 'incierto': 'incierto', 'error_previo': 'pendiente', 'no_recibido': 'pendiente'}\nfor a in records:\n    line = a.x_guest_line_id\n    f = F[a.x_system]\n    cur = line[f]\n    if cur not in ALLOWED[a.x_result]:\n        raise UserError('Transición no permitida (%s): %s -> %s' % (a.x_system, cur, a.x_result))\n    if a.x_result == 'aceptado' and a.x_channel in ('portal_manual', 'archivo_sire') and not a.x_evidence:\n        raise UserError('Para marcar aceptado adjunte la evidencia de la consulta oficial.')\n    if a.x_system == 'tra' and a.x_result == 'aceptado' and line.x_is_main and not a.x_external_id and a.x_channel in ('api_tra', 'simulador'):\n        raise UserError('Falta el identificador devuelto por TRA para el huésped principal.')\n    if a.x_system == 'tra' and a.x_result == 'aceptado' and not (a.x_reported_checkin and a.x_reported_checkout):\n        raise UserError('Falta registrar las fechas de check-in y check-out reportadas a TRA.')\n    vals = {f: TARGET[a.x_result], 'x_last_error': a.x_error_code or False}\n    if a.x_system == 'tra' and a.x_result == 'aceptado':\n        vals['x_tra_rep_checkin'] = a.x_reported_checkin\n        vals['x_tra_rep_checkout'] = a.x_reported_checkout\n    if a.x_system == 'tra' and a.x_external_id and line.x_is_main:\n        vals['x_tra_external_id'] = a.x_external_id\n    line.write(vals)","groups":[]},"sa_claim":{"name":"[SIRE/TRA] Reclamar obligación (emisor)","code":"F = {'sire_entrada': 'x_sire_in_state', 'sire_salida': 'x_sire_out_state', 'tra': 'x_tra_state'}\nsystem = env.context.get('ath_system')\nref = env.context.get('ath_run_ref') or ''\nif system not in F or not ref:\n    raise UserError('Parametros de reclamo inválidos')\nf = F[system]\nclaimed = []\nfor r in records:\n    r.write({'x_lock_rev': (r.x_lock_rev or 0) + 1})\n    ok = r[f] == 'pendiente' and bool(r.x_arrival_date)\n    if ok and system == 'tra' and not r.x_is_main:\n        main = r.x_sale_order_id.x_guest_line_ids.filtered(lambda x: x.x_is_main)\n        ok = bool(main) and main[0].x_tra_state == 'aceptado' and bool(main[0].x_tra_external_id)\n    if ok:\n        r.write({f: 'en_envio', 'x_claim_ref': ref})\n        claimed.append(r.id)\naction = {'claimed': claimed}","groups":[]}}};
 
 
 /**
  * Endurecimiento de la automatizacion 212 ("[SIRE/TRA] Aplicar intento registrado"), 10/12/2026.
  *
  * Cambios (solo estos):
- *  1. codigo de sa_apply_attempt (Aplicar intento): resultados por API ligados al reclamo del emisor y al contrato;
- *     resolucion manual con soporte real y referencia; correspondencia con movimiento y codigo.
- *  2. codigo de sa_claim (Reclamar obligacion): el reclamo guarda ejecucion@usuario.
- *  3. accion nueva sa_line_guard + automatizacion nueva au_line_guard (ACTIVA): nadie pone a mano estados SIRE/TRA,
- *     el codigo TRA ni las fechas aceptadas.
- * NO activa la 212 (paso aparte, con su propia aprobacion), no toca fichas, intentos, reservas, pagos ni envios.
+ *  1. modelo nuevo x_report_claim (reclamo de envio TRA) con 7 campos y permiso SOLO de lectura para todos: los reclamos los
+ *     crea y cierra el codigo de servidor (sudo); nadie los crea, edita ni borra por la interfaz o por RPC.
+ *  2. codigo de sa_apply_attempt (Aplicar intento): un resultado por API exige el reclamo ABIERTO de la ficha con la misma
+ *     ejecucion y el mismo usuario administrador, y la respuesta del contrato; resolucion manual con soporte real y
+ *     referencia; correspondencia con movimiento y codigo. Cierra el reclamo al aplicar.
+ *  3. codigo y grupo de sa_claim (Reclamar obligacion): solo administradores; crea el reclamo y ya no escribe x_claim_ref
+ *     (que queda para el archivo SIRE: SIRE y TRA de una misma ficha no se pisan).
+ *  4. accion nueva sa_line_guard + automatizacion nueva au_line_guard (ACTIVA).
+ * NO activa la 212 (paso aparte), no toca fichas, intentos, reservas, pagos ni envios.
  *
  * planAttempt: solo lecturas. Objetivo -> hecho; base de main -> cambio; otro valor -> DERIVA (bloquea).
  * applyAttempt: exige plan limpio. verifyAttempt: sin cambios ni bloqueos.
- * revertAttempt(respaldo): apaga la 212 si estuviera activa (sin ella el codigo anterior no se aplica), devuelve el
- * codigo anterior exacto y apaga la guardia. No borra nada: la accion y la automatizacion de guardia quedan inactivas.
+ * revertAttempt(respaldo): apaga la 212 si estuviera activa, devuelve codigo y grupos anteriores exactos y apaga la guardia.
+ * No borra nada: modelo de reclamos (y sus registros), accion y automatizacion de guardia quedan, inactivos o sin uso.
  */
 const ATTEMPT_DELTA_ID = 'aplicar-intento-2026-12-10';
 class AttemptDeltaError extends Error { constructor(code, detail) { super(code); this.code = code; this.detail = detail; } }
 
 const ATT_ACTIONS = Object.keys(BASE_ATTEMPT.actions);
+const ATT_CLAIM_MODEL = 'x_report_claim';
+const ATT_CLAIM_META = MODELS.find((m) => m.model === ATT_CLAIM_MODEL);
+const ATT_CLAIM_FIELDS = FIELDS.filter((f) => f[0] === ATT_CLAIM_MODEL);
+const ATT_CLAIM_ACL = ACLS.find((a) => a.model === ATT_CLAIM_MODEL);
 const ATT_GUARD_ACTION = SERVER_ACTIONS.find((s) => s.xmlid === 'sa_line_guard');
 const ATT_GUARD_AUTO = AUTOMATIONS.find((a) => a.xmlid === 'au_line_guard');
 const attTarget = (x) => SERVER_ACTIONS.find((s) => s.xmlid === x);
 const attIdOf = (v) => (Array.isArray(v) ? v[0] : v || false);
+const attFieldXmlid = (name) => `field_${ATT_CLAIM_MODEL}__${name}`;
+const attSorted = (a) => JSON.stringify([...(a || [])].sort((x, y) => x - y));
 
 async function attRefIds(odoo) {
   const rows = await odoo.searchRead('ir.model.data', [['module', '=', NS]], ['name', 'model', 'res_id']);
   return new Map(rows.map((r) => [r.name, r]));
+}
+async function attExtRef(odoo, full) {
+  const [module, name] = full.split('.');
+  const r = await odoo.searchRead('ir.model.data', [['module', '=', module], ['name', '=', name]], ['res_id']);
+  if (r.length !== 1) throw new AttemptDeltaError('EXTERNAL_REF_MISSING', full);
+  return r[0].res_id;
 }
 
 async function planAttempt(odoo) {
   const plan = { id: ATTEMPT_DELTA_ID, changes: [], done: [], blocked: [], info: {}, backup: { delta: ATTEMPT_DELTA_ID, takenAt: new Date().toISOString(), actions: [], guard: null, attemptAutomation: null } };
   const block = (item, reason) => plan.blocked.push({ item, reason });
   const ids = await attRefIds(odoo);
-  // 1-2. codigo de las dos acciones existentes
+  const groupSystem = await attExtRef(odoo, 'base.group_system');
+  const groupUser = await attExtRef(odoo, 'base.group_user');
+  // 1. modelo de reclamos, campos y permiso
+  const [cm] = await odoo.searchRead('ir.model', [['model', '=', ATT_CLAIM_MODEL]], ['id']);
+  if (!cm) plan.changes.push({ kind: 'create_model' });
+  else if (!ids.has(`model_${ATT_CLAIM_MODEL}`)) block(ATT_CLAIM_MODEL, 'MODEL_EXISTS_NOT_OURS');
+  else {
+    plan.done.push(`model:${ATT_CLAIM_MODEL}`);
+    const ex = await odoo.searchRead('ir.model.fields', [['model', '=', ATT_CLAIM_MODEL], ['name', 'in', ATT_CLAIM_FIELDS.map((f) => f[1])]], ['id', 'name', 'ttype', 'relation']);
+    for (const f of ATT_CLAIM_FIELDS) {
+      const e = ex.find((x) => x.name === f[1]);
+      if (!e) plan.changes.push({ kind: 'create_field', name: f[1] });
+      else if (e.ttype !== f[2] || (f[4].relation && e.relation !== f[4].relation) || !ids.has(attFieldXmlid(f[1]))) block(`field:${f[1]}`, 'DRIFT');
+      else plan.done.push(`field:${f[1]}`);
+    }
+  }
+  const acl = ids.get(ATT_CLAIM_ACL.xmlid);
+  if (acl) {
+    const [a] = await odoo.searchRead('ir.model.access', [['id', '=', acl.res_id]], ['perm_read', 'perm_write', 'perm_create', 'perm_unlink', 'group_id']);
+    const ok = a && [a.perm_read, a.perm_write, a.perm_create, a.perm_unlink].map(Number).join() === ATT_CLAIM_ACL.perms.join() && attIdOf(a.group_id) === groupUser;
+    if (ok) plan.done.push('acl:claim'); else block('acl:claim', 'DRIFT');
+  } else if (cm && (await odoo.searchRead('ir.model.access', [['model_id', '=', cm.id]], ['id'])).length) block('acl:claim', 'ACL_EXISTS_NOT_OURS');
+  else plan.changes.push({ kind: 'create_acl' });
+  // 2-3. codigo (y grupos) de las dos acciones existentes
   for (const x of ATT_ACTIONS) {
     const d = ids.get(x);
     if (!d) { block(x, 'NOT_INSTALLED'); continue; }
-    const [a] = await odoo.searchRead('ir.actions.server', [['id', '=', d.res_id]], ['id', 'name', 'code']);
-    if (!a) block(x, 'NOT_FOUND');
-    else if (a.code === attTarget(x).code) plan.done.push(`action:${x}`);
-    else if (a.code === BASE_ATTEMPT.actions[x].code) { plan.changes.push({ kind: 'action', xmlid: x, id: a.id }); plan.backup.actions.push({ id: a.id, xmlid: x, code: a.code }); }
-    else block(`action:${x}`, 'DRIFT');
+    const [a] = await odoo.searchRead('ir.actions.server', [['id', '=', d.res_id]], ['id', 'name', 'code', 'group_ids']);
+    if (!a) { block(x, 'NOT_FOUND'); continue; }
+    const tGroups = attSorted((attTarget(x).groups || []).map(() => groupSystem));
+    const bGroups = attSorted(BASE_ATTEMPT.actions[x].groups.map(() => groupSystem));
+    const groups = attSorted(a.group_ids);
+    if (a.code === attTarget(x).code && groups === tGroups) plan.done.push(`action:${x}`);
+    else if ([BASE_ATTEMPT.actions[x].code, attTarget(x).code].includes(a.code) && [bGroups, tGroups].includes(groups)) {
+      plan.changes.push({ kind: 'action', xmlid: x, id: a.id, groupIds: JSON.parse(tGroups) });
+      plan.backup.actions.push({ id: a.id, xmlid: x, code: a.code, groupIds: a.group_ids || [] });
+    } else block(`action:${x}`, 'DRIFT');
   }
-  // 3. guardia: modelo, campos disparadores, accion y automatizacion propias (nunca adopta registros ajenos)
+  // 4. guardia: modelo, campos disparadores, accion y automatizacion propias (nunca adopta registros ajenos)
   const [model] = await odoo.searchRead('ir.model', [['model', '=', ATT_GUARD_AUTO.model]], ['id']);
   if (!model) { block(ATT_GUARD_AUTO.model, 'MODEL_NOT_FOUND'); return plan; }
   const trig = await odoo.searchRead('ir.model.fields', [['model', '=', ATT_GUARD_AUTO.model], ['name', 'in', ATT_GUARD_AUTO.triggerFields]], ['id', 'name']);
@@ -2315,7 +2383,7 @@ async function planAttempt(odoo) {
   let guardActionId = null;
   if (ga) {
     const [a] = await odoo.searchRead('ir.actions.server', [['id', '=', ga.res_id]], ['id', 'code', 'model_id', 'state']);
-    if (a && a.code === ATT_GUARD_ACTION.code && attIdOf(a.model_id) === model.id && a.state === 'code') { plan.done.push('action:sa_line_guard'); guardActionId = a.id; }
+    if (a && attIdOf(a.model_id) === model.id && a.state === 'code' && a.code === ATT_GUARD_ACTION.code) { plan.done.push('action:sa_line_guard'); guardActionId = a.id; }
     else block('action:sa_line_guard', 'DRIFT');
   } else if ((await odoo.searchRead('ir.actions.server', [['name', '=', ATT_GUARD_ACTION.name]], ['id'])).length) block('action:sa_line_guard', 'NAME_TAKEN_NOT_OURS');
   else plan.changes.push({ kind: 'create_action', modelId: model.id });
@@ -2323,8 +2391,7 @@ async function planAttempt(odoo) {
   if (gu) {
     const [a] = await odoo.searchRead('base.automation', [['id', '=', gu.res_id], ['active', 'in', [true, false]]], ['id', 'active', 'trigger', 'model_id', 'trigger_field_ids', 'filter_domain', 'filter_pre_domain', 'action_server_ids']);
     const same = a && a.trigger === ATT_GUARD_AUTO.trigger && attIdOf(a.model_id) === model.id && !a.filter_domain && !a.filter_pre_domain
-      && JSON.stringify([...a.trigger_field_ids].sort((x, y) => x - y)) === JSON.stringify(trigIds)
-      && a.action_server_ids.length === 1 && a.action_server_ids[0] === guardActionId;
+      && attSorted(a.trigger_field_ids) === JSON.stringify(trigIds) && a.action_server_ids.length === 1 && a.action_server_ids[0] === guardActionId;
     if (!same) block('automation:au_line_guard', 'DRIFT');
     else if (a.active) plan.done.push('automation:au_line_guard');
     else plan.changes.push({ kind: 'activate_guard', id: a.id });
@@ -2342,14 +2409,54 @@ async function planAttempt(odoo) {
   return plan;
 }
 
+async function attCreateField(odoo, modelId, f) {
+  const [, name, ttype, label, extra] = f;
+  const vals = { model_id: modelId, name, ttype, field_description: label, state: 'manual' };
+  for (const k of ['relation', 'on_delete']) if (extra[k]) vals[k] = extra[k];
+  if (extra.required) vals.required = true;
+  if (extra.selection) vals.selection_ids = extra.selection.map((x) => [0, 0, x]);
+  const id = await odoo.create('ir.model.fields', vals);
+  await odoo.create('ir.model.data', { module: NS, name: attFieldXmlid(name), model: 'ir.model.fields', res_id: id, noupdate: true });
+  return id;
+}
+
 async function applyAttempt(odoo, plan, { log = () => {} } = {}) {
   if (!plan || plan.id !== ATTEMPT_DELTA_ID) throw new AttemptDeltaError('PLAN_REQUIRED');
   if (plan.blocked.length) throw new AttemptDeltaError('PLAN_BLOCKED', plan.blocked);
   const applied = [];
+  // 1. modelo, campos y permiso de reclamos
+  let modelId = null;
+  if (plan.changes.some((c) => c.kind === 'create_model')) {
+    modelId = await odoo.create('ir.model', { name: ATT_CLAIM_META.name, model: ATT_CLAIM_MODEL, state: 'manual' });
+    await odoo.create('ir.model.data', { module: NS, name: `model_${ATT_CLAIM_MODEL}`, model: 'ir.model', res_id: modelId, noupdate: true });
+    applied.push(`create_model:${modelId}`);
+    // Odoo crea x_name al crear el modelo: se adopta con su xmlid y etiqueta
+    const auto = await odoo.searchRead('ir.model.fields', [['model', '=', ATT_CLAIM_MODEL], ['name', 'in', ATT_CLAIM_FIELDS.map((f) => f[1])]], ['id', 'name', 'ttype']);
+    for (const f of ATT_CLAIM_FIELDS) {
+      const e = auto.find((x) => x.name === f[1]);
+      if (e) {
+        if (e.ttype !== f[2]) throw new AttemptDeltaError('AUTO_FIELD_INCOMPATIBLE', f[1]);
+        await odoo.create('ir.model.data', { module: NS, name: attFieldXmlid(f[1]), model: 'ir.model.fields', res_id: e.id, noupdate: true });
+        await odoo.write('ir.model.fields', [e.id], { field_description: f[3] });
+        applied.push(`adopt_field:${f[1]}`);
+      } else { await attCreateField(odoo, modelId, f); applied.push(`create_field:${f[1]}`); }
+    }
+  } else if (plan.changes.some((c) => c.kind === 'create_field' || c.kind === 'create_acl')) {
+    [{ id: modelId }] = await odoo.searchRead('ir.model', [['model', '=', ATT_CLAIM_MODEL]], ['id']);
+    for (const c of plan.changes.filter((x) => x.kind === 'create_field')) { await attCreateField(odoo, modelId, ATT_CLAIM_FIELDS.find((f) => f[1] === c.name)); applied.push(`create_field:${c.name}`); }
+  }
+  if (plan.changes.some((c) => c.kind === 'create_acl')) {
+    const p = ATT_CLAIM_ACL.perms;
+    const id = await odoo.create('ir.model.access', { name: `ath_${ATT_CLAIM_ACL.xmlid}`, model_id: modelId, group_id: await attExtRef(odoo, ATT_CLAIM_ACL.group), perm_read: !!p[0], perm_write: !!p[1], perm_create: !!p[2], perm_unlink: !!p[3] });
+    await odoo.create('ir.model.data', { module: NS, name: ATT_CLAIM_ACL.xmlid, model: 'ir.model.access', res_id: id, noupdate: true });
+    applied.push(`create_acl:${id}`);
+  }
+  // 2-3. acciones existentes
   for (const c of plan.changes.filter((x) => x.kind === 'action')) {
-    await odoo.write('ir.actions.server', [c.id], { code: attTarget(c.xmlid).code });
+    await odoo.write('ir.actions.server', [c.id], { code: attTarget(c.xmlid).code, group_ids: [[6, 0, c.groupIds]] });
     applied.push(`action:${c.xmlid}`);
   }
+  // 4. guardia
   let guardActionId = plan.backup.guard?.actionId || null;
   const ca = plan.changes.find((x) => x.kind === 'create_action');
   if (ca) {
@@ -2387,23 +2494,25 @@ async function revertAttempt(odoo, backup) {
   const au = ids.get('au_attempt');
   const [a212] = await odoo.searchRead('base.automation', [['id', '=', au.res_id], ['active', 'in', [true, false]]], ['id', 'active']);
   if (a212.active) { await odoo.write('base.automation', [a212.id], { active: false }); done.push(`au_attempt:off:${a212.id}`); }
-  // 2. codigo anterior exacto
-  for (const x of backup.actions) { await odoo.write('ir.actions.server', [x.id], { code: x.code }); done.push(`action:${x.xmlid}`); }
+  // 2. codigo y grupos anteriores exactos
+  for (const x of backup.actions) { await odoo.write('ir.actions.server', [x.id], { code: x.code, group_ids: [[6, 0, x.groupIds || []]] }); done.push(`action:${x.xmlid}`); }
   // 3. guardia apagada (no se borra)
   const gu = ids.get(ATT_GUARD_AUTO.xmlid);
   if (gu && !backup.guard?.active) { await odoo.write('base.automation', [gu.res_id], { active: false }); done.push(`au_line_guard:off:${gu.res_id}`); }
-  return { id: ATTEMPT_DELTA_ID, reverted: done, kept: 'accion y automatizacion de guardia, inactivas; intentos y fichas sin cambios' };
+  return { id: ATTEMPT_DELTA_ID, reverted: done, kept: 'modelo de reclamos y sus registros; accion y automatizacion de guardia inactivas; intentos y fichas sin cambios' };
 }
 
 /** Inventario de solo lectura antes de activar la 212: que procesaria y que bloquearia la guardia. Sin datos personales. */
 async function inventoryAttempts(odoo) {
   const count = (m, d) => odoo.count(m, d);
   const F = { sire_entrada: 'x_sire_in_state', sire_salida: 'x_sire_out_state', tra: 'x_tra_state' };
-  const out = { attempts: await count('x_report_attempt', []), byState: {}, claims: await count('x_guests_line', [['x_claim_ref', '!=', false]]), traCodes: await count('x_guests_line', [['x_tra_external_id', '!=', false]]), traAcceptedDates: await count('x_guests_line', ['|', ['x_tra_rep_checkin', '!=', false], ['x_tra_rep_checkout', '!=', false]]) };
+  const out = { attempts: await count('x_report_attempt', []), byState: {}, claimRefs: await count('x_guests_line', [['x_claim_ref', '!=', false]]), traCodes: await count('x_guests_line', [['x_tra_external_id', '!=', false]]), traAcceptedDates: await count('x_guests_line', ['|', ['x_tra_rep_checkin', '!=', false], ['x_tra_rep_checkout', '!=', false]]) };
   for (const [system, f] of Object.entries(F)) {
     out.byState[system] = {};
     for (const st of ['pendiente', 'en_envio', 'enviado', 'aceptado', 'rechazado', 'incierto']) out.byState[system][st] = await count('x_guests_line', [[f, '=', st]]);
   }
+  const [cm] = await odoo.searchRead('ir.model', [['model', '=', ATT_CLAIM_MODEL]], ['id']);
+  out.openClaims = cm ? await count(ATT_CLAIM_MODEL, [['x_state', '=', 'abierto']]) : null;
   const p = await odoo.searchRead('ir.config_parameter', [['key', '=', 'database.is_neutralized']], ['value']);
   out.neutralized = p.length ? String(p[0].value) : null;
   const ids = await attRefIds(odoo);
