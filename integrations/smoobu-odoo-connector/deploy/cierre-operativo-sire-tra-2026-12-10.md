@@ -39,7 +39,14 @@ Main `2976eccb4384a27b91fd4be7759727fdcceb05f4` (PR #134). Detalle en `despliegu
 - solo fecha, 08/12/2026, precisión `fecha`, sin hora;
 - fuente: declaración escrita de Marlon como responsable del alojamiento (10/12, 16:24), guardada en la bitácora de la ficha y en una nota del pedido;
 - no se duplicó ficha, pedido ni pago: sigue 1 ficha, 1 pedido y el pago PBC/2026/00737; 0 intentos y 0 reclamos;
-- no se tocaron los demás datos de la ficha. La procedencia registrada sale de un mensaje de la huésped del 07/12. La declaración del 10/12 menciona otra ciudad, que es la de residencia del formulario. **No se cambió:** Marlon debe confirmar cuál es la procedencia antes del envío.
+- no se tocaron los demás datos de la ficha.
+
+**Residencia y procedencia contrastadas (10/12, 16:36; nota interna en el pedido, sin cambios en la ficha):**
+
+- El formulario pregunta la residencia y la «procedencia (última ciudad antes de llegar)». La residencia coincide con la ciudad que menciona la declaración de Marlon.
+- En procedencia, la huésped escribió el país, no una ciudad. El texto original se conserva.
+- La última ciudad antes de llegar sale de su propio mensaje del día de llegada.
+- Las fuentes no se contradicen: la declaración indica el origen del viaje y el mensaje, el último tramo. Se mantienen los dos valores y queda resuelto.
 
 Comprobación sin envío del 10/12, 16:30, con el código de main `2976ecc` (emisor y catálogo verificados por SHA-256):
 
@@ -55,7 +62,7 @@ Comprobación sin envío del 10/12, 16:30, con el código de main `2976ecc` (emi
 | # | Pendiente | Quién | Qué desbloquea |
 |---|---|---|---|
 | 1 | ~~Salida real del pedido 22317~~ **Hecho el 10/12, 16:27**: fecha 08/12 sin hora, con la declaración de Marlon como fuente | — | — |
-| 2 | Consulta al contador (texto abajo). El total pagado ($60.000) no es una declaración de exclusión de IVA, y ningún documento contable fija la base: el pedido no lleva impuesto, el pago no separa IVA y no hay factura. **Destinatario por confirmar**: no figura en Gmail, Odoo ni en las notas | Marlon (indicar el destinatario y autorizar el envío) / contador | Valor sin impuestos del importe 2 |
+| 2 | Consulta al contador (texto abajo). El total pagado ($60.000) no es una declaración de exclusión de IVA, y ningún documento contable fija la base: el pedido no lleva impuesto, el pago no separa IVA y no hay factura. Odoo aplica tres criterios distintos en reservas directas. **Destinatario identificado:** la contadora pública que presentó la renta 2024 y 2025 de ATHERON (último correo, 04/06/2026). La firma que llevó la contabilidad en 2024 se descartó porque tiene un cobro en disputa con la empresa | Marlon (autorizar el envío) / contadora | Valor sin impuestos del importe 2 |
 | 3 | Confirmar el importe 2 con «Confirmar importe pagado» cuando haya respuesta del contador: cubre a la única huésped (declarado por Marlon: pagó $60.000 en total) y fecha de corte no anterior al 08/12 | Recepción | `IMPORTE_SIN_CONFIRMAR` |
 | 4 | Valor oficial exacto del motivo «Visita a familiares o amigos» en la lista de la API. No se usa «Trabajo» ni un valor supuesto | MinCIT. Seguimiento **enviado el 10/12/2026 a las 15:12** en el hilo existente; sin respuesta a las 16:30 | `MOTIVO_EQUIVALENCIA_NO_VERIFICADA` |
 | 5 | Valor de tipo de acomodación para alquiler por habitación. «Casa» está respaldado para el tipo de establecimiento del RNT 235267, pero el manual Grupo 2 (4.11) solo lo trata para la vivienda completa. El portal PMS es solo de consulta y no muestra la lista | MinCIT (misma consulta) | `CONFIG_ESTABLECIMIENTO_NO_VERIFICADA` |
@@ -74,6 +81,7 @@ Comprobación sin envío del 10/12, 16:30, con el código de main `2976ecc` (emi
 > - Precio acordado y pagado: **$60.000**, por transferencia del 05/12. El pago está registrado en ATHERON S.A.S. (PBC/2026/00737).
 > - El pedido está en Odoo sin impuesto y todavía no se ha facturado.
 > - ATHERON S.A.S. figura con régimen 48 (responsable de IVA).
+> - En Odoo las reservas directas se han facturado con criterios distintos: con IVA incluido (FAC1048, nov-2026), con IVA sumado (VENT/0660) y sin impuesto (varias VENT de oct-2026).
 > - El RNT 235267 del establecimiento está a nombre de la persona natural Marlon Mauricio Parra Villarreal.
 >
 > 1. ¿Quién es el prestador que debe facturar este alojamiento: ATHERON S.A.S. o el titular del RNT?
@@ -130,3 +138,5 @@ No se declara aceptación oficial sin la evidencia del paso de verificación. La
 - El flujo de reserva → formulario → ficha → movimientos → SIRE/TRA no depende del canal: la reserva entra por Smoobu.
 - Por cada propiedad nueva hace falta su establecimiento (RNT, códigos SIRE, configuración TRA verificada) y sus habitaciones.
 - Los pendientes 4 a 6 son comunes a todas: se resuelven una vez.
+- El criterio de IVA del pendiente 2 también fija el importe TRA de las demás reservas. En Booking y Airbnb el importe sale de la liquidación del canal, pero el IVA por canal sigue siendo decisión de la contadora (`SINCRONIZACION.md`, punto 1).
+- Ningún envío TRA es automático hasta que la primera aceptación esté comprobada y el envío programado se haya activado y verificado.
