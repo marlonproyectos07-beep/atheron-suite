@@ -62,7 +62,7 @@ Comprobación sin envío del 10/12, 16:30, con el código de main `2976ecc` (emi
 | # | Pendiente | Quién | Qué desbloquea |
 |---|---|---|---|
 | 1 | ~~Salida real del pedido 22317~~ **Hecho el 10/12, 16:27**: fecha 08/12 sin hora, con la declaración de Marlon como fuente | — | — |
-| 2 | Consulta al contador (texto abajo). El total pagado ($60.000) no es una declaración de exclusión de IVA, y ningún documento contable fija la base: el pedido no lleva impuesto, el pago no separa IVA y no hay factura. Odoo aplica tres criterios distintos en reservas directas. **Destinatario identificado:** la contadora pública que presentó la renta 2024 y 2025 de ATHERON (último correo, 04/06/2026). La firma que llevó la contabilidad en 2024 se descartó porque tiene un cobro en disputa con la empresa | Marlon (autorizar el envío) / contadora | Valor sin impuestos del importe 2 |
+| 2 | Consulta al contador (texto abajo). El total pagado ($60.000) no es una declaración de exclusión de IVA, y ningún documento contable fija la base: el pedido no lleva impuesto, el pago no separa IVA y no hay factura. Odoo aplica tres criterios distintos en reservas directas. **Consulta enviada una sola vez el 10/12/2026 a las 16:51**, autorizada por Marlon, a la contadora pública que presentó la renta 2024 y 2025 de ATHERON. Sin documentos de identidad ni datos bancarios. Pide el tratamiento de este caso, el valor sin impuestos para TRA y cuál de los tres criterios aplicar y desde cuándo. Esperando respuesta. No se cambian impuestos, pagos ni importes hasta tenerla | Contadora | Valor sin impuestos del importe 2 y criterio de IVA de todas las reservas directas |
 | 3 | Confirmar el importe 2 con «Confirmar importe pagado» cuando haya respuesta del contador: cubre a la única huésped (declarado por Marlon: pagó $60.000 en total) y fecha de corte no anterior al 08/12 | Recepción | `IMPORTE_SIN_CONFIRMAR` |
 | 4 | Valor oficial exacto del motivo «Visita a familiares o amigos» en la lista de la API. No se usa «Trabajo» ni un valor supuesto | MinCIT. Seguimiento **enviado el 10/12/2026 a las 15:12** en el hilo existente; sin respuesta a las 16:30 | `MOTIVO_EQUIVALENCIA_NO_VERIFICADA` |
 | 5 | Valor de tipo de acomodación para alquiler por habitación. «Casa» está respaldado para el tipo de establecimiento del RNT 235267, pero el manual Grupo 2 (4.11) solo lo trata para la vivienda completa. El portal PMS es solo de consulta y no muestra la lista | MinCIT (misma consulta) | `CONFIG_ESTABLECIMIENTO_NO_VERIFICADA` |
@@ -70,9 +70,11 @@ Comprobación sin envío del 10/12, 16:30, con el código de main `2976ecc` (emi
 | 7 | Primer caso SIRE: un huésped extranjero con formulario, llegada real y datos completos | Llegará con la operación | Primera carga oficial SIRE (archivo + portal) |
 | 8 | Respuesta de MinCIT a la videoconferencia y a las preguntas abiertas | MinCIT | 4 y 5 |
 
-## Consulta al contador (una sola, lista para enviar)
+## Consulta a la contadora (enviada el 10/12/2026, 16:51)
 
-**Asunto:** Tratamiento de IVA de una reserva directa de Atheron Suite (07–08/12/2026)
+El correo enviado amplió este texto con los tres criterios encontrados en Odoo y con tres preguntas: el valor sin impuestos que se reporta en la TRA, cuál criterio corresponde y desde qué fecha. Texto base:
+
+**Asunto:** ATHERON S.A.S. — Consulta de IVA de una reserva directa de Atheron Suite (07–08/12/2026)
 
 > Buen día. Necesitamos su concepto sobre una reserva directa de Atheron Suite:
 >
@@ -138,5 +140,10 @@ No se declara aceptación oficial sin la evidencia del paso de verificación. La
 - El flujo de reserva → formulario → ficha → movimientos → SIRE/TRA no depende del canal: la reserva entra por Smoobu.
 - Por cada propiedad nueva hace falta su establecimiento (RNT, códigos SIRE, configuración TRA verificada) y sus habitaciones.
 - Los pendientes 4 a 6 son comunes a todas: se resuelven una vez.
+- **Pendientes externos, separados del trabajo de Booking y Airbnb** (no lo frenan):
+  - **Contadora:** respuesta a la consulta de IVA del 10/12, 16:51.
+  - **MinCIT:** valor del motivo y tipo de acomodación por habitación (seguimiento del 10/12, 15:12).
+  - **Primer extranjero real:** necesario para la primera carga SIRE.
+- **Autorizaciones de Marlon vigentes** (10/12, 16:24 y 16:50): primer envío TRA y envío programado, condicionados a que se resuelvan los bloqueos y se compruebe la aceptación.
 - El criterio de IVA del pendiente 2 también fija el importe TRA de las demás reservas. En Booking y Airbnb el importe sale de la liquidación del canal, pero el IVA por canal sigue siendo decisión de la contadora (`SINCRONIZACION.md`, punto 1).
 - Ningún envío TRA es automático hasta que la primera aceptación esté comprobada y el envío programado se haya activado y verificado.
