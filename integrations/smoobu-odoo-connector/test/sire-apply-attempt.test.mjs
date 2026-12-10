@@ -59,15 +59,17 @@ class Model:
     def search(self, dom, order=None, limit=None):
         rows = sorted([a for a in ATTEMPTS if match(a, dom)], key=lambda a: -a.d['id'])
         return rows[0] if rows else Empty()
+class Cr:
+    def now(self): return 'NOW'
 class Env:
-    def __init__(self, uid, ctx): self.uid, self.context = uid, ctx
+    def __init__(self, uid, ctx): self.uid, self.context, self.cr = uid, ctx, Cr()
     def __getitem__(self, k): return Model(k)
 out = []
 for c in spec['cases']:
     for l in spec.get('lines', []): LINES[l['id']].d.clear(); LINES[l['id']].d.update(l); LINES[l['id']].d['x_sale_order_id'] = ORDER
     for lid, patch in c.get('patch', {}).items(): LINES[int(lid)].d.update(patch)
     del ATTEMPTS[:]
-    ATTEMPTS.extend(Rec(dict(a, x_guest_line_id=a['x_guest_line_id'])) for a in c.get('history', []))
+    ATTEMPTS.extend(Rec(dict({'create_date': 'ANTES'}, **a)) for a in c.get('history', []))
     line = LINES[c['line']]
     env = Env(c.get('uid', 2), c.get('context', {}))
     ctx = {'env': env, 'UserError': UserError}
@@ -75,7 +77,7 @@ for c in spec['cases']:
         a = dict(c['attempt'])
         uid, admin = a.pop('uid', 2), a.pop('admin', True)
         if isinstance(a.get('x_evidence'), str): a['x_evidence'] = a['x_evidence'].encode('ascii')
-        a.update({'id': 1000, 'x_guest_line_id': line, 'create_uid': User(uid, admin)})
+        a.update({'id': 1000, 'x_guest_line_id': line, 'create_uid': User(uid, admin), 'create_date': 'NOW'})
         att = Rec(a)
         ATTEMPTS.append(Rec(dict(a, x_guest_line_id=line.id)))
         ctx['records'] = [att]
@@ -290,7 +292,7 @@ test('reclamo: guarda ejecucion@usuario (lo que exige el resultado por API)', { 
 test('guardia de la ficha: nadie pone a mano estado, codigo TRA ni fechas aceptadas', { skip: !hasPython }, () => {
   const g = (patch, old, history = [], line = 8) => ({ kind: 'guard', code: GUARD, line, patch: { [line]: patch }, old, history });
   const att = (id, x_result, extra = {}) => ({ id, x_guest_line_id: 8, x_system: 'tra', x_result, ...extra });
-  const accepted = att(5, 'aceptado', { x_external_id: '101', x_reported_checkin: '2026-11-10', x_reported_checkout: '2026-11-12' });
+  const accepted = att(5, 'aceptado', { x_external_id: '101', x_reported_checkin: '2026-11-10', x_reported_checkout: '2026-11-12', create_date: 'NOW' });
   const okAcc = { x_tra_state: 'aceptado', x_tra_external_id: '101', x_tra_rep_checkin: '2026-11-10', x_tra_rep_checkout: '2026-11-12' };
   const r = run([
     g({ x_tra_state: 'aceptado' }, { x_tra_state: 'pendiente' }), // 0 directo sin resultado
@@ -302,17 +304,22 @@ test('guardia de la ficha: nadie pone a mano estado, codigo TRA ni fechas acepta
     g({ x_tra_state: 'pendiente', x_sire_in_state: 'pendiente', x_sire_out_state: 'no_aplica', x_claim_ref: false }, { x_tra_state: false, x_sire_in_state: false, x_sire_out_state: false }), // 6 llegada
     g({ x_tra_state: 'en_envio', x_claim_ref: 'R1@2' }, { x_tra_state: 'pendiente' }), // 7 reclamo
     g({ x_tra_state: 'en_envio', x_claim_ref: false }, { x_tra_state: 'pendiente' }), // 8 en envio sin reclamo
-    g({ x_tra_state: 'pendiente' }, { x_tra_state: 'en_envio' }, [att(5, 'error_previo')]), // 9 tras error previo
+    g({ x_tra_state: 'pendiente' }, { x_tra_state: 'en_envio' }, [att(5, 'error_previo', { create_date: 'NOW' })]), // 9 tras error previo
     g({ x_tra_state: 'aceptado', x_tra_external_id: '101' }, null), // 10 crear ya aceptada
     g({ x_tra_state: 'pendiente', x_tra_external_id: '7' }, { x_tra_external_id: false }), // 11 codigo sin aceptar
     g({ x_tra_state: 'rechazado' }, { x_tra_state: 'aceptado' }, [accepted]), // 12 de aceptado a rechazado
     g({ x_tra_state: 'en_envio', x_claim_ref: 'R9@2' }, { x_tra_state: 'enviado' }, [att(5, 'enviado')]), // 13 reenviar un enviado
+    g({ x_tra_state: 'pendiente' }, { x_tra_state: 'en_envio' }), // 14 soltar a mano un reclamo (ensayo 10/12): permitiria reenviar
+    g({ x_tra_state: 'pendiente' }, { x_tra_state: 'en_envio' }, [att(5, 'error_previo')]), // 15 con un error previo de OTRO ciclo
+    g(okAcc, { x_tra_state: 'en_envio' }, [{ ...accepted, create_date: 'ANTES' }]), // 16 aceptado de un intento anterior
   ]);
   const ok = [1, 6, 7, 9];
   r.forEach((x, i) => (ok.includes(i) ? assert.equal(x.error, null, `caso ${i}: ${x.error}`) : assert.match(x.error || '', /Cambio no permitido/, `caso ${i}`)));
   assert.match(r[0].error, /sin un resultado registrado/); assert.match(r[3].error, /pendiente -> no_aplica/);
   assert.match(r[4].error, /código TRA/); assert.match(r[5].error, /fechas aceptadas/); assert.match(r[8].error, /sin reclamo/);
-  assert.match(r[13].error, /contradice el último resultado registrado \(enviado\)/);
+  assert.match(r[13].error, /enviado -> en_envio sin un resultado registrado ahora/);
+  for (const i of [14, 15]) assert.match(r[i].error, /en_envio -> pendiente sin un resultado registrado ahora/, `caso ${i}`);
+  assert.match(r[16].error, /en_envio -> aceptado sin un resultado registrado ahora/);
 });
 
 test('manifiesto: guardia como automatizacion propia al crear o cambiar estados; 212 sigue al crear el intento', () => {
