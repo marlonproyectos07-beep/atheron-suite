@@ -1,0 +1,12 @@
+{
+  "asOf": "2026-12-16T20:00:00-05:00",
+  "sources": {"gmail":"ok","smoobu":"ok","odoo":"ok","cartera":"sin_acceso","extracto":"sin_acceso"},
+  "evidence": [
+    {"id":"SIM-1","source":"alerta","reference":"SIM-GMAIL-1","bankRef":"SIM-BANCO-1","account":"SIM-CTA","date":"2026-12-16","direction":"entrada","amount":20000000,"payer":"Cliente ficticio"}
+  ],
+  "reservations": [
+    {"id":"SIM-R1","unit":"Hotels","active":true,"room":"301","payer":"Cliente ficticio","expectedDate":"2026-12-16","expectedAmount":20000000,"total":50000000,"previouslyPaid":0}
+  ],
+  "odoo": [],
+  "balances": []
+}
