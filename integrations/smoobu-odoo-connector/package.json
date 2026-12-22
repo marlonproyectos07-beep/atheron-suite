@@ -38,6 +38,7 @@
     "booking-correction-dry": "node scripts/booking-correction-dry.mjs",
     "sire-tra-apply": "node scripts/sire-tra-apply.mjs",
     "sire-tra-bundle": "node scripts/sire-tra-bundle.mjs",
-    "tra-emit": "node scripts/tra-emit.mjs"
+    "tra-emit": "node scripts/tra-emit.mjs",
+    "coverage-alert": "node scripts/coverage-alert.mjs"
   }
 }

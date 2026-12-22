@@ -84,6 +84,24 @@ jobs:
         run: |
           if [ -n "$SYNC_ARM" ]; then echo "::add-mask::$SYNC_ARM"; fi
           npm run --silent sync-auto
+      - name: Alerta de cobertura (reservas sin pedido; solo lectura)
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          SMOOBU_BASE_URL: ${{ vars.SMOOBU_BASE_URL }}
+          ODOO_BASE_URL: ${{ vars.ODOO_BASE_URL }}
+          ODOO_DATABASE: ${{ vars.ODOO_DATABASE }}
+          ODOO_API_KEY: ${{ secrets.ODOO_API_KEY }}
+          COVERAGE_OUT: ${{ runner.temp }}/cobertura.json
+        run: npm run --silent coverage-alert
+      - name: Entregar el resultado de cobertura (sin datos personales)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: ${{ runner.temp }}/cobertura.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Guardar la bitacora (sin datos personales)
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
