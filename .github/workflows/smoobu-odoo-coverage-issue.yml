@@ -1,0 +1,43 @@
+name: smoobu-odoo-coverage-issue
+
+# Publica la alerta de cobertura en UNA incidencia. Separado a proposito: aqui hay permiso para incidencias y ningun
+# secreto externo; la lectura de Smoobu y Odoo ocurre en la sincronizacion, que no gana permisos nuevos.
+on:
+  workflow_run:
+    workflows: [smoobu-odoo-sync-scheduled]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoobu-odoo-coverage-issue
+  cancel-in-progress: false
+
+jobs:
+  incidencia:
+    if: ${{ github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: cobertura
+          path: ${{ runner.temp }}/cobertura
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Actualizar la incidencia
+        working-directory: integrations/smoobu-odoo-connector
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COVERAGE_IN: ${{ runner.temp }}/cobertura/cobertura.json
+        run: node scripts/coverage-issue.mjs
