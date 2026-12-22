@@ -54,27 +54,22 @@ except UserError as e:
 print(json.dumps({'err': err, 'notes': notes, 'writes': writes, 'attempts': attempts}))`;
 const py = (spec) => JSON.parse(execFileSync('python3', ['-c', HARNESS], { input: JSON.stringify(spec) }).toString());
 
-const base = { id: 1, order: 7, x_system: 'sire_entrada', x_move_date: '2026-12-13', x_processed: 1, x_valid: 1, x_invalid: 0, x_reported_by: 'prueba' };
-const PDF = `JVBER${'A'.repeat(1500)}`;
+const base = { id: 1, order: 7, x_system: 'sire_entrada', x_move_date: '2026-12-13', x_processed: 1, x_valid: 1, x_invalid: 0, x_reported_by: 'prueba', x_confirmation: '100', x_evidence: `JVBER${'A'.repeat(1500)}`, x_evidence_name: 'c.pdf' };
 const guard = (rec, more = {}) => py({ code: PY_EXT_GUARD, records: [rec], external: [rec, ...(more.others || [])], old: more.old });
 
-test('sin constancia queda observado y deja nota; con PDF queda verificado', () => {
-  const a = guard(base);
-  assert.equal(a.err, null); assert.equal(a.writes.length, 0); assert.match(a.notes[0], /sin constancia/);
-  const b = guard({ ...base, x_evidence: PDF, x_evidence_name: 'c.pdf' });
-  assert.equal(b.err, null); assert.deepEqual(b.writes, [['x_verified']]);
-});
-
-test('no se puede fingir verificado, ni registrar invalidos, futuro o soporte falso', () => {
-  assert.deepEqual(guard({ ...base, x_verified: true }).writes, [['x_verified']]);
+test('constancia y confirmacion son obligatorias; verificado solo lo calcula el servidor', () => {
+  const ok = guard(base);
+  assert.equal(ok.err, null); assert.deepEqual(ok.writes, [['x_verified']]); assert.match(ok.notes[0], /con constancia/);
+  assert.match(guard({ ...base, x_evidence: false }).err, /obligatoria/);
+  assert.match(guard({ ...base, x_evidence: 'AAAA' }).err, /obligatoria/);
+  assert.match(guard({ ...base, x_confirmation: false }).err, /confirmación/);
   assert.match(guard({ ...base, x_invalid: 1 }).err, /válidos/);
   assert.match(guard({ ...base, x_move_date: '2099-01-01' }).err, /futura/);
-  assert.match(guard({ ...base, x_evidence: 'AAAA', x_evidence_name: 'c.pdf' }).err, /PDF, PNG o JPG/);
 });
 
 test('duplicado y cambio de datos se rechazan', () => {
-  assert.match(guard({ ...base, id: 2 }, { others: [base] }).err, /ya tiene un reporte/);
-  assert.equal(guard({ ...base, id: 2, x_system: 'sire_salida' }, { others: [base] }).err, null);
+  assert.match(guard({ ...base, id: 2, x_confirmation: '101' }, { others: [base] }).err, /ya tiene un reporte/);
+  assert.equal(guard({ ...base, id: 2, x_system: 'sire_salida', x_confirmation: '101' }, { others: [base] }).err, null);
   assert.match(guard({ ...base, x_move_date: '2026-12-12' }, { old: { 1: { x_move_date: '2026-12-13' } } }).err, /no se modifica/);
 });
 
