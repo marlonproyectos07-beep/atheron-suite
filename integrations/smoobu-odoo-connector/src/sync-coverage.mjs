@@ -28,13 +28,30 @@ export function reasonsFor(r, booking, today) {
   return out;
 }
 
+/**
+ * Smoobu fallo la paginacion con la ventana larga (mas de una pagina): se lee por tramos y, si un tramo vuelve a fallar,
+ * se parte en dos. Una estancia que cruza dos tramos llega dos veces y se cuenta una.
+ */
+async function readBookings(smoobu, from, to, byId) {
+  try {
+    const s = await readSmoobuWindow(smoobu, resolveWindow({ RECONCILE_FROM: from, RECONCILE_TO: to }));
+    if (!s.complete) throw new ConnectorError('SMOOBU_INCOMPLETE_READ');
+    for (const b of s.bookings) byId.set(Number(b.id), b);
+  } catch (e) {
+    if (e.code !== 'SMOOBU_PAGINATION_INVALID' || from >= to) throw e;
+    const mid = addDays(from, Math.floor((Date.parse(to) - Date.parse(from)) / 172800000));
+    await readBookings(smoobu, from, mid, byId);
+    await readBookings(smoobu, addDays(mid, 1), to, byId);
+  }
+}
+
 export async function findUncovered({ smoobu, odoo, today }) {
   const window = coverageWindow(today);
-  const s = await readSmoobuWindow(smoobu, window);
-  if (!s.complete) throw new ConnectorError('SMOOBU_INCOMPLETE_READ');
+  const byId = new Map();
+  await readBookings(smoobu, window.from, window.to, byId);
+  const bookings = [...byId.values()];
   const o = await readOdooWindow(odoo, window);
-  const report = reconcileByIds({ bookings: s.bookings, window, orders: o.orders, slots: o.slots, dayuseSlots: o.dayuseSlots });
-  const byId = new Map(s.bookings.map((b) => [Number(b.id), b]));
+  const report = reconcileByIds({ bookings, window, orders: o.orders, slots: o.slots, dayuseSlots: o.dayuseSlots });
   const rows = report.perReservation
     .filter((r) => r.verdict === VERDICTS.MISSING_IN_ODOO && r.smoobuStatus === 'ACTIVE')
     .map((r) => ({ ref: maskSmoobu(r.smoobuId), unit: r.unit, arrival: r.arrival, departure: r.departure, reasons: reasonsFor(r, byId.get(r.smoobuId), today) }))

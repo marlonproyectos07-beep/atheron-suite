@@ -73,3 +73,18 @@ test('incidencia unica: abre, no duplica, comenta solo lo nuevo y cierra', async
   g = gh([{ ...open, user: { login: 'otro' } }]);
   assert.equal(await syncIssue({ api: g.api, found, today }), 'ABIERTA');
 });
+
+test('paginacion invalida: se parte la ventana y no se duplica', async () => {
+  const list = [booking(1000001, '201', '2026-12-12', '2026-12-13')];
+  const asked = [];
+  const smoobu = { listReservationsPage: async ({ from, to }) => {
+    const days = (Date.parse(to) - Date.parse(from)) / 86400000;
+    asked.push(days);
+    if (days > 20) return { page: 1, page_count: 2, total_items: 2, bookings: list };
+    const hit = list.filter((b) => b.departure >= from && b.arrival <= to);
+    return { page: 1, page_count: 1, total_items: hit.length, bookings: hit };
+  } };
+  const found = await findUncovered({ smoobu, odoo: fakes({ bookings: [] }).odoo, today });
+  assert.equal(found.rows.length, 1);
+  assert.ok(asked.length > 3);
+});
