@@ -53,6 +53,11 @@ for order in (orders | line_orders):
     if order.state == 'cancel' or order.x_reservation_status in ('cancelled', 'no_show'):
         continue
     lines = Line.search([('x_sale_order_id', '=', order.id)])
+    done = Ext.search([('x_sale_order_id', '=', order.id)]).mapped('x_system') if not lines else []
+    if 'sire_entrada' in done:
+        if 'sire_salida' not in done and order.x_checkout and order.x_checkout <= today:
+            alert(order, 'Salida sin reporte registrado', order.x_checkout, 'Hay entrada reportada por fuera y falta la salida.')
+        continue
     if not lines or any(not l.x_nationality for l in lines):
         day = real_day(order, 'x_checkin_done', 'x_checkin_actual', 'x_checkin') or order.x_checkin
         if day and day >= since:
