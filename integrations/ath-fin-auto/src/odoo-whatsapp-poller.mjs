@@ -97,6 +97,8 @@ export async function pollAuthorizedWhatsApp({
         direction: classification.direction,
         amountCop: classification.amountCop,
         cashAccount: classification.cashAccount,
+        room: classification.room ?? null,
+        simulation: classification.simulation === true,
         conceptCategory: classification.conceptCategory,
         status: classification.status,
         cashMovementVerified: false,
