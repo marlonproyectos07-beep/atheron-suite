@@ -4,7 +4,8 @@ Sin datos personales: los casos se citan por numero de pedido o identificador of
 
 ## Codigo
 - PR #137 fusionada: `05af75fe209710c49dc9fb5194e684a099e54cd7` (aceptacion SIRE externa y alertas).
-- Rama `feat/sire-cobertura-2026-12-22`: alerta de cobertura y este documento.
+- PR #138 (`2a0400d6aff90383201c61732b2f6a5ac6310000`): alerta de cobertura. PR #139 (`dd7f84bb5fc0d500fc8dfb2c2e49b21a53a35960`): lectura por tramos.
+- Verificada en la ejecucion 51160868739: incidencia #140, 73 sin pedido (ventana 22/11 a 19/02; 60 terminadas, 21 sin precio, 12 en cola). Reversion: revertir ambas PR y cerrar la incidencia.
 
 ## Cambios en produccion (atheron1)
 - `x_sire_external` + guarda (automatizacion 216), acciones 2028/2029, cron 163 (alertas cada hora). Ver `despliegue-sire-externo-alertas-2026-12-22.md`.
@@ -44,7 +45,7 @@ El motivo "sin precio" de las terminadas se infiere de la regla de la sincroniza
 ## Siguiente accion exacta
 1. Con sesion SIRE abierta por la titular: contrastar 22332, 22333, 22347 y reportar los movimientos evidenciados; guardar numeros en `x_sire_external` y bajar los PDF.
 2. Confirmar llegada de 22338 y salida de 22332.
-3. Verificar la primera ejecucion de la alerta de cobertura (incidencia `ALERTA-COBERTURA-SMOOBU`).
+3. Gerencia: precios reales de las reservas sin precio de la incidencia #140 y decidir el alta controlada de las terminadas.
 
 ## Autorizaciones vigentes
 Corregir, ensayar, desplegar con respaldo y fusionar PR de esta tarea; reportar movimientos reales completos. NO: pagos, suscripciones, mensajes a huespedes, los dos correos externos (MinCIT y contadora), ampliar limites de sincronizacion, reenviar el pedido 22330.
