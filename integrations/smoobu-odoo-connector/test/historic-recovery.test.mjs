@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyUncovered, planRecovery, BUCKETS } from '../src/historic-recovery.mjs';
 
-const booking = { id: 1001, 'guest-name': 'Ana Prueba', price: 63000, arrival: '2026-12-21', departure: '2026-12-22' };
+const booking = { id: 1001, 'guest-name': 'Ana Gomez', price: 63000, arrival: '2026-12-21', departure: '2026-12-22' };
 const elements = [
   { id: 1, type: 'basePrice', amount: 63000, currencyCode: 'COP' },
   { id: 2, type: 'channelCustom', name: 'IVA', amount: 11970, currencyCode: 'COP' },
