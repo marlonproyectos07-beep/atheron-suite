@@ -56,3 +56,10 @@ Corregir, ensayar, desplegar con respaldo y fusionar PR de esta tarea; reportar 
 - 22344 cancelada en Smoobu y vigente en Odoo: pendiente de autorizacion para marcarla.
 - Cobertura: 60 sin pedido; de las llegadas 1 al 22/12 siguen 35.
 - Bloqueo de automatizacion: el TXT exige pedido confirmado, ficha validada (consentimiento), llegada registrada y pais de destino. La sincronizacion crea borradores y el check-in en linea no pide destino. Mientras tanto: formulario manual en SIRE.
+
+## Actualizacion 25/12/2026 (tarde)
+- HECHO: cancelado en Odoo el pedido 22344 (reserva cancelada en Smoobu; sin pagos, facturas ni movimientos). No se borro. Alertas: 18.
+- HECHO: enviada una unica solicitud de datos, autorizada, al huesped del pedido 22347. Pendiente de respuesta.
+- ENSAYADO, sin desplegar: movimientos-sin-confirmar-2026-12-25.md.
+- PLAN, sin ejecutar: plan-reservas-sin-pedido-2026-12-25.md.
+- BLOQUEADO: portal SIRE sin sesion; no hay reportes ni constancias nuevas.
