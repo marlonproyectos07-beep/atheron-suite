@@ -26,3 +26,9 @@ Cada pedido nuevo sin ficha abre su alerta SIRE. Es correcto.
 
 ## Pendiente de aprobacion
 La prueba de una reserva (paso 2).
+
+## Actualizacion 25/12 (tarde): clasificacion y mecanismo
+- Alerta #140: 59 sin pedido (una entro sola): 8 en cola, 30 terminadas con precio, 21 terminadas sin precio.
+- Las 30 con precio: 18 directas, 11 de Booking (todas con IVA aparte), 1 de Airbnb.
+- `src/historic-recovery.mjs`: clasifica y propone UN pedido en borrador con bloqueos (vigencia, salida, precio, duplicado,
+  habitacion, total de Booking). Es puro: no lee ni escribe. Booking usa ATH-DEV-137 (total del huesped sin impuesto de Odoo).
