@@ -49,3 +49,10 @@ El motivo "sin precio" de las terminadas se infiere de la regla de la sincroniza
 
 ## Autorizaciones vigentes
 Corregir, ensayar, desplegar con respaldo y fusionar PR de esta tarea; reportar movimientos reales completos. NO: pagos, suscripciones, mensajes a huespedes, los dos correos externos (MinCIT y contadora), ampliar limites de sincronizacion, reenviar el pedido 22330.
+
+## Actualizacion 2026-12-25
+- Fichas en borrador (ids 30-42): extranjeros y acompanantes en 22332, 22333, 22338 (con datos del check-in en linea, sin validar) y nacionalidad colombiana en 22315, 22368. Reversion: borrar esas fichas en borrador con autorizacion.
+- Alertas SIRE: 19 (20 antes). Cierran 22315 y 22368. En 22332, 22333 y 22338 pasan a «Confirmar llegada»: la llegada no puede registrarse en la ficha mientras el pedido siga en borrador; la evidencia esta en la nota del pedido.
+- 22344 cancelada en Smoobu y vigente en Odoo: pendiente de autorizacion para marcarla.
+- Cobertura: 60 sin pedido; de las llegadas 1 al 22/12 siguen 35.
+- Bloqueo de automatizacion: el TXT exige pedido confirmado, ficha validada (consentimiento), llegada registrada y pais de destino. La sincronizacion crea borradores y el check-in en linea no pide destino. Mientras tanto: formulario manual en SIRE.
