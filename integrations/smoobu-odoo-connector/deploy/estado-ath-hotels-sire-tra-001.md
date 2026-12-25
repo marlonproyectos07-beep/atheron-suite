@@ -60,6 +60,6 @@ Corregir, ensayar, desplegar con respaldo y fusionar PR de esta tarea; reportar 
 ## Actualizacion 25/12/2026 (tarde)
 - HECHO: cancelado en Odoo el pedido 22344 (reserva cancelada en Smoobu; sin pagos, facturas ni movimientos). No se borro. Alertas: 18.
 - HECHO: enviada una unica solicitud de datos, autorizada, al huesped del pedido 22347. Pendiente de respuesta.
-- ENSAYADO, sin desplegar: movimientos-sin-confirmar-2026-12-25.md.
+- INSTALADO (solo llegada sin confirmar; sin excepcion de consentimiento): movimientos-sin-confirmar-2026-12-25.md.
 - PLAN, sin ejecutar: plan-reservas-sin-pedido-2026-12-25.md.
 - BLOQUEADO: portal SIRE sin sesion; no hay reportes ni constancias nuevas.
