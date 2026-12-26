@@ -1,0 +1,24 @@
+# Comprobacion TRA de solo lectura: dice si el secreto TRA_TOKEN existe (nunca su valor) y si el portal PMS responde.
+# No usa el token contra la API ni crea registros. Una sola peticion GET a la pagina publica de acceso.
+name: tra-precheck
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/tra-precheck]
+    paths: [.github/workflows/tra-precheck.yml]
+permissions:
+  contents: read
+jobs:
+  precheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Presencia del secreto y alcance del portal
+        env:
+          HAS_TOKEN: ${{ secrets.TRA_TOKEN != '' }}
+          EMITTER: ${{ vars.TRA_EMITTER_ENABLED }}
+          ENABLED: ${{ vars.TRA_ENABLED }}
+          AUTO: ${{ vars.TRA_AUTO_SEND }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 https://pms.mincit.gov.co/login/ || true)
+          echo "::notice title=tra-precheck::token_presente=$HAS_TOKEN emisor=${EMITTER:-sin_definir} enabled=${ENABLED:-sin_definir} auto=${AUTO:-sin_definir} portal_http=${code:-sin_respuesta}"
