@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { SERVER_ACTIONS } from '../src/sire-tra/manifest.mjs';
+import { BASE_DEDUP } from '../src/sire-tra/delta-form-dedup-base-2026-12-26.mjs';
 import { BASE_FORM_MAP } from '../src/sire-tra/delta-form-map-base-2026-12-08.mjs';
 
 /**
@@ -65,7 +66,7 @@ class Model:
             return Recs([ui])
         return Recs()
     def create(self, vals):
-        CREATED.append(vals); return Rec(dict(vals, id=8))
+        CREATED.append(vals); return Rec(dict(vals, id=8 + len(CREATED)))
 class Env:
     def __getitem__(self, k): return Model(k)
 class DTMod: pass
@@ -173,7 +174,7 @@ test('delta del importador: plan de solo lectura, aplica una vez, verifica y rev
   assert.deepEqual([plan.changes.length, plan.blocked.length, o.writes.length], [1, 0, 0]);
   const backup = JSON.parse(JSON.stringify(plan.backup));
   assert.equal((await applyFormMap(o, plan)).applied, 1);
-  assert.equal(o.t['ir.actions.server'][0].code, NEW);
+  assert.equal(o.t['ir.actions.server'][0].code, BASE_DEDUP);
   assert.deepEqual(await verifyFormMap(o), { ok: true, blocked: [] });
   assert.equal((await applyFormMap(o, await planFormMap(o))).applied, 0, 'repetir no escribe');
   await revertFormMap(o, backup);

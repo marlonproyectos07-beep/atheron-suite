@@ -473,23 +473,81 @@ def parse(ui):
         out.append(vals)
     return out, v
 
+def docnum(text):
+    return ''.join(ch for ch in ('%s' % (text or '')).upper() if ch.isalnum())
+
+def same_person(r, vals):
+    given = norm(vals['x_given_names']).split()
+    surname = norm(vals['x_surname_1']).split()
+    if not given or not surname:
+        return False
+    if r.x_birth_date and vals['x_birth_date'] and r.x_birth_date != vals['x_birth_date']:
+        return False
+    stored = norm('%s %s %s' % (r.x_given_names or '', r.x_surname_1 or '', r.x_surname_2 or '')).split() or norm(r.x_name).split()
+    return given[0] in stored and surname[0] in stored
+
+# Ficha que ya existe para la persona del formulario: mismo documento; si no, mismo nombre y apellido (una sola).
+def find_line(lines, used, vals, num):
+    free = [r for r in lines if r.id not in used]
+    if num:
+        hits = [r for r in free if docnum(r.x_identity_number) == num]
+        exact = [r for r in hits if r.x_doc_type_id.id == vals['x_doc_type_id']]
+        loose = [r for r in hits if not r.x_doc_type_id or same_person(r, vals)]
+        if exact or loose:
+            return (exact or loose)[0]
+    named = [r for r in free if same_person(r, vals)]
+    return named[0] if len(named) == 1 else None
+
+# Completa una ficha existente: llena lo vacio y registra la autorizacion; no cambia lo ya escrito ni el principal.
+def completion(r, vals):
+    always = ('x_consent', 'x_consent_at', 'x_data_state', 'x_data_source', 'x_user_input_id')
+    upd = {}
+    differs = []
+    for key, value in vals.items():
+        if key in ('x_is_main', 'x_last_error', 'x_guest_type') or not value:
+            continue
+        if key in always or not r[key]:
+            upd[key] = value
+        elif key == 'x_identity_number' and docnum(r[key]) != docnum(value):
+            differs.append('numero de documento')
+        elif key == 'x_birth_date' and r[key] != value:
+            differs.append('fecha de nacimiento')
+    if 'x_birth_date' in upd:
+        upd['x_guest_type'] = vals['x_guest_type']
+    notes = [vals['x_last_error']] if vals['x_last_error'] else []
+    if differs:
+        notes.append('Revisar: el formulario difiere en ' + ', '.join(differs) + '; se conservo lo anterior')
+    upd['x_last_error'] = '; '.join(notes) or False
+    return upd
+
 def apply(ui, guests, answers):
     order = ui.x_sale_order_id
     siblings = env['survey.user_input'].search([('x_sale_order_id', '=', order.id)])
     siblings.write({'x_ath_lock': (ui.x_ath_lock or 0) + 1})
+    seen = set()
+    used = set()
     for vals in guests:
-        same = None
-        for r in order.x_guest_line_ids:
-            if r.x_doc_type_id.id == vals['x_doc_type_id'] and (r.x_identity_number or '').upper() == (vals['x_identity_number'] or ''):
-                same = r
-                break
-        if same and (same.x_data_state == 'validado' or same.x_arrived_at):
-            same.write({'x_last_error': 'Formulario repetido: no se reemplazaron datos ya validados'})
-        elif same:
-            same.write(vals)
+        num = docnum(vals['x_identity_number'])
+        if num and num in seen:
+            continue
+        seen.add(num)
+        same = find_line(order.x_guest_line_ids, used, vals, num)
+        if same:
+            used.add(same.id)
+            if same.x_data_state == 'validado' or same.x_arrived_at:
+                same.write({'x_last_error': 'Formulario repetido: no se reemplazaron datos ya validados'})
+            else:
+                same.write(completion(same, vals))
         else:
+            notes = [vals['x_last_error']] if vals['x_last_error'] else []
+            if vals['x_is_main'] and any(r.x_is_main for r in order.x_guest_line_ids):
+                vals['x_is_main'] = False
+                notes.append('Revisar: ya habia huesped principal; esta ficha queda como acompanante')
+            if order.x_guest_line_ids:
+                notes.append('Revisar: ficha nueva; comprobar que no repita otra')
+            vals['x_last_error'] = '; '.join(notes) or False
             vals['x_sale_order_id'] = order.id
-            env['x_guests_line'].create(vals)
+            used.add(env['x_guests_line'].create(vals).id)
     lines = []
     for k in sorted(answers):
         lines.append('%s=%s' % (k, answers[k]))
