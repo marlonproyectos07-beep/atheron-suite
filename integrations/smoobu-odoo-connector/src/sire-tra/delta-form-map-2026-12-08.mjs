@@ -1,4 +1,5 @@
-import { NS, SERVER_ACTIONS } from './manifest.mjs';
+import { NS } from './manifest.mjs';
+import { BASE_DEDUP } from './delta-form-dedup-base-2026-12-26.mjs';
 import { BASE_FORM_MAP } from './delta-form-map-base-2026-12-08.mjs';
 
 /**
@@ -13,7 +14,7 @@ import { BASE_FORM_MAP } from './delta-form-map-base-2026-12-08.mjs';
  */
 export const FORM_MAP_DELTA_ID = 'importador-pais-ciudad-2026-12-08';
 export class FormMapDeltaError extends Error { constructor(code, detail) { super(code); this.code = code; this.detail = detail; } }
-const FORM_MAP_TARGET = SERVER_ACTIONS.find((s) => s.xmlid === 'sa_map').code;
+const FORM_MAP_TARGET = BASE_DEDUP;
 
 export async function planFormMap(odoo) {
   const plan = { id: FORM_MAP_DELTA_ID, changes: [], done: [], blocked: [], backup: { delta: FORM_MAP_DELTA_ID, takenAt: new Date().toISOString(), action: null } };
