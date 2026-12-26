@@ -194,7 +194,7 @@ parqueadero, teléfono y fotografías siguen sin publicarse: ver la lista de aba
 no registra comisión ni prueba un convenio.** Cuando haya backend, el mismo formato pasa a ser un
 identificador real.
 
-## Eventos de analítica (GA4 ya instalado: G-KXXM0LJKK9)
+## Eventos de analítica (GA4 ya instalado: G-XKXM0LJKK9)
 
 `triada_click`, `lugar_click`, `gallina_click`, `gallina_whatsapp_click`, `hospedaje_click`,
 `group_lead_submit`, además del `whatsapp_click` que ya existía. Se marcan con `data-red-evento`

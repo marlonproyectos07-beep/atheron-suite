@@ -3,7 +3,7 @@
 
    QUE HAY YA MEDIDO
 
-   GA4 esta instalado (G-KXXM0LJKK9, ver Base.astro y main.js) y solo
+   GA4 esta instalado (G-XKXM0LJKK9, ver Base.astro y main.js) y solo
    envia datos desde hotelesatheron.com: los previews de Vercel no lo
    contaminan. Todo boton de WhatsApp con data-whatsapp ya emite
    "whatsapp_click" con su origen. Eso NO se toca.

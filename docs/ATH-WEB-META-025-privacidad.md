@@ -15,7 +15,7 @@ Parte del expediente ATH-WEB-META-024 (hallazgos C1, C2, C3, C4).
 | `BORRADOR_LEGAL = true` (hoy) | Modo `apagada`: no se pinta aviso, no hay CSS extra, **GA4 no se carga nunca**. |
 | `BORRADOR_LEGAL = false` | Modo `consentimiento`: aviso al pie (Aceptar / Rechazar, mismo estilo), botón «Preferencias de analítica» en el pie legal. |
 
-Decisión guardada en `localStorage` (`atheronAnalitica`, `{d: si|no, t: fecha}`), vigencia 12 meses; vencida = vuelve a preguntar. Rechazar o retirar: `window['ga-disable-G-KXXM0LJKK9'] = true` y se borran las cookies `_ga*`, `_gid`, `_gat*` del sitio.
+Decisión guardada en `localStorage` (`atheronAnalitica`, `{d: si|no, t: fecha}`), vigencia 12 meses; vencida = vuelve a preguntar. Rechazar o retirar: `window['ga-disable-G-XKXM0LJKK9'] = true` y se borran las cookies `_ga*`, `_gid`, `_gat*` del sitio.
 
 Archivos: `src/layouts/Base.astro`, `src/components/AvisoAnalitica.astro` (nuevo), `public/assets/css/analitica.css` (nuevo, solo se incrusta con el modo `consentimiento`), `src/components/PieLegal.astro`, `public/assets/js/main.js`.
 
