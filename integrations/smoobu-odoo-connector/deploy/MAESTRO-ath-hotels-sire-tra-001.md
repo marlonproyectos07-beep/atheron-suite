@@ -1,15 +1,39 @@
 # ATH-HOTELS-SIRE-TRA-001 — documento maestro de continuidad
 
-Corte: 25/12/2026, 23:40 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
+Corte: 26/12/2026, manana (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
 ## Siguiente tarea ejecutable
-1. Respuesta del candidato A al mensaje enviado el 25/12 23:33 (un solo check, sin entrega confirmada a las 23:39). NO reenviar.
-2. Gerencia: que decian las dos notas de voz del 16/12 y si llego un acompanante (no fue posible escucharlas).
-3. Gerencia decide la conciliacion del 22377 (abajo). Sin esa decision no se toca ningun asiento ni pedido.
-4. Contadora: valor sin impuestos de A (405.000) y de C (444.000).
-5. Prueba movil junto con Gerencia (guia en Claude Docs: "Guia de prueba movil SIRE/TRA").
-No repetir: busqueda WhatsApp "trabajo" de diciembre, ni el ensayo del formulario salvo que cambie su codigo.
+1. Gerencia: concepto de los 110.000 (noche 18-19 y 45.000 sin identificar; hubo acompanante?).
+2. Gerencia decide la propuesta del 22377 (abajo). No ejecutada.
+3. 22332: el huesped respondio destino y dijo haber salido el 16/12; la reserva dice 15/12 y la noche del 15 las cinco
+   habitaciones tenian reserva. Confirmar la fecha antes de cualquier movimiento SIRE. Nada escrito en Odoo.
+4. Contadora: valor sin impuestos de A (405.000) y C (444.000). No se hallo consulta enviada ni respuesta reciente.
+5. TRA bloqueado. A: el mensaje fue leido y no hay respuesta; NO reenviar. La ciudad de residencia consta en el chat;
+   faltan procedencia, nacimiento, acompanante, consentimiento, valor sin impuestos y ficha.
+
+## Novedades 26/12 (solo lectura)
+- MinCIT: correo del 25/12 sobre motivo y tipo de acomodacion, sin respuesta.
+- Migracion: PQRS 577825 abierta, solucion estimada 19/01/2027 (ficha que estaba abierta, sin recargar). El correo del
+  25/12 al buzon de atencion al ciudadano fue RECHAZADO (550 5.4.1); la via vigente es la PQRS.
+- 22333: enlace sin diligenciar (registro 103), vence 31/12.
+- Cartera (grupo), 14 al 23/12: sin anotacion de los pagos de A.
+
+## Propuesta para el 22377 (NO ejecutada)
+1. Mantener borrador y no facturarlo nunca: las noches 14 a 18 ya estan en VENT/0675.
+2. Con autorizacion: salida 19/12 y nota que remita a VENT/0675, sin crear asientos. Riesgo: el conector puede
+   reescribirlo desde Smoobu (la reserva de origen es de una noche).
+3. No recuperar como pedidos nuevos las otras cuatro reservas de una noche de Smoobu: duplicarian la estancia.
+4. 110.000: comprobante del 19/12 08:03. Entra con la importacion del extracto (Odoo llega hasta el 17/12), no a mano.
+5. Factura interna VENT por 110.000 solo con concepto confirmado y autorizacion, conciliada con esa linea.
+
+## Operacion movil y preview
+- `atheron-mobile-mcp-preview` falla en todos los commits de main revisados (14). Compila bien en la rama de ATH-MOBILE-002
+  (PR #117, borrador), la unica revisada que contiene `integrations/atheron-mobile-api`. Causa probable (HIPOTESIS: no se
+  pudo leer el registro de Vercel, pide sesion): el proyecto intenta construir esa carpeta en commits que no la tienen.
+- No afecta la operacion SIRE/TRA desde el celular, que usa la app de Odoo. Tampoco afecta `atheron-suite`.
+- Coordinacion con ATH-AI-004 (PR #136, borrador): es el cierre de solo lectura y aun no tiene destino movil.
+  ATH-MOBILE-002 es consulta de ocupacion. No crear una tercera solucion: SIRE/TRA se opera en Odoo.
 
 ## A: auditoria del pedido 22377 (solo lectura)
 - Causa de "una noche": Smoobu tiene CINCO reservas directas de una noche en la 301 (14-15, 15-16, 16-17, 17-18 y 18-19/12).
@@ -18,10 +42,7 @@ No repetir: busqueda WhatsApp "trabajo" de diciembre, ni el ensayo del formulari
   acordado y un descuento. Cuadra con 65.000 + 65.000 (pagos) + 165.000 (linea bancaria conciliada).
 - Faltan en Odoo: la noche 18-19 y el pago de 110.000 del 19/12 (alerta bancaria y comprobante en WhatsApp).
   Total 295.000 + 110.000 = 405.000. La linea de VENT/0675 sobre la noche 17-18 dice "salida 18/12"; la salida fue el 19.
-- Propuesta NO ejecutada: (a) no facturar el 22377, porque duplicaria los 295.000; (b) importar una sola vez el
-  movimiento de 110.000 con el extracto; (c) factura interna VENT solo por la diferencia, si Gerencia la autoriza y
-  confirma el concepto; (d) dejar el 22377 en borrador como soporte de la ficha, anotando VENT/0675, hasta decidir si se
-  cancela.
+- La propuesta vigente esta arriba.
 
 ## C: grupo del 11-13/12 (verificado en chat, sin pedido)
 - Llego: mensajes de llegada el 11/12 por la manana e instrucciones de ingreso; salida el 13/12.
