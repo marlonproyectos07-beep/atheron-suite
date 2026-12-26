@@ -1,10 +1,10 @@
-# Solicitud PQRS a Migracion Colombia (lista para radicar, SIN radicar)
+# Solicitud PQRS a Migracion Colombia (RADICADA)
 
 Portal: https://apps.migracioncolombia.gov.co/pqrs  ("Usuario registrado", o "Primera vez" si no hay cuenta).
 No usar servicio.ciudadano@migracioncolombia.gov.co: rechazo el correo del 25/12 (550 5.4.1).
 Radica gerencia o la representante legal. Tipo sugerido: peticion de informacion.
 
-Radicado: PENDIENTE (anotar aqui numero y fecha)
+Radicado: 577825, 25/12/2026 (acceso anonimo; solucion estimada 19/01/2027)
 
 ## Asunto
 SIRE: integracion automatica para el reporte de huespedes extranjeros (empresa 119520)
