@@ -1,14 +1,14 @@
 # ATH-HOTELS-SIRE-TRA-001 — documento maestro de continuidad
 
-Corte: 25/12/2026, 21:30 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
+Corte: 25/12/2026, 22:05 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
 ## Siguiente tarea ejecutable
-1. Gerencia: entrar a SIRE (sesion de la representante legal) y reportar el 22333 (entrada 18/12, salida 19/12 07:54).
-   Va tarde.
-2. Obtener el consentimiento del huesped del 22333 (enlace de registro) y confirmar habitacion; luego registrar
-   llegada/salida y constancias en Odoo.
-3. Respuestas pendientes: MinCIT (reunion, motivos), contadora (valor sin impuestos), PQRS 577825.
+1. Gerencia decide si se envia el enlace de registro del 22333 (ver seccion 22333). Falta consentimiento y ficha
+   completa en Odoo.
+2. Probar el celular con la proxima llegada real (no registrar movimientos ficticios).
+3. Respuestas pendientes: MinCIT (reunion, motivos), contadora (valor sin impuestos), PQRS 577825 (Abierto,
+   Registrada, progreso 0% a las 22:00 del 25/12).
 
 ## PQRS Migracion: RADICADA 25/12 21:23
 N. **577825**, "Anonimo/Peticion", categoria SIRE, estado Registrada; solucion estimada 19/01/2027. Se radico por el
@@ -20,15 +20,22 @@ Pedidos 22380 a 22389, en borrador, sin turnos, facturas, pagos ni correos. Cont
 22386/22387 comparten huesped). El 22380 se creo primero con total 1 (`x_precio_manual` es un valor, no un si/no);
 el control lo detuvo y se corrigio a 182.070. Stay no verificada: Smoobu sin pago.
 
-## 22333: evidencia suficiente, registro BLOQUEADO
-WhatsApp del hotel: 18/12 18:13 el equipo confirma que ya subio; 19/12 07:54 el huesped avisa que salen. PPT coincide,
-destino en ficha, sin intentos previos. "Validar datos" rechaza la ficha 33 por: habitacion y consentimiento. No se
-marca consentimiento ni se escribe la fecha saltando el control.
+## 22333: SIRE REPORTADO 25/12 (fuera de plazo); ficha de Odoo pendiente
+- Entrada 18/12: constancia **915123397** (1 valido, 0 invalidos). Salida 19/12: constancia **915123408** (igual).
+  Antes del envio, Consultar Extranjeros no tenia registros de ese documento. NO REENVIAR.
+- Guardadas en Odoo (Reportes SIRE externos, ids 4 y 3) con captura como soporte.
+- Las fichas 32 y 33 siguen en borrador, sin consentimiento ni estado SIRE propio; "Validar datos" sigue exigiendo
+  habitacion y consentimiento. No se salto el control.
+- Enlace de registro: destinatario verificado y sin envio previo, pero NO enviado: no se comprobo como el formulario
+  (automatizacion 210) trata las dos fichas existentes. Quien chatea es el acompañante, y el primer bloque del
+  formulario es el huesped principal: hay riesgo de sobrescribir o duplicar.
 
 ## Alertas en Odoo (funcionan sin Claude ni ChatGPT)
 - Accion 163 "[SIRE] Alertas de plazo y reporte pendiente", cada hora (ya existia).
 - Accion 164 "[TRA] Alertas de reporte pendiente", cada hora (nueva; `tra-alertas-odoo-2026-12-25.py`). Ejecutada dos
   veces: 1 actividad (22317), sin duplicado ni correo. Reversion: desactivarla.
+  Verificada 25/12: activa, cada 1 hora, 0 fallos, ultima 21:24, siguiente 22:24; aviso solo como actividad al usuario
+  de gerencia. Falta observar varias ejecuciones programadas.
 - En el celular: actividades (icono del reloj) de Odoo. NO probado en telefono.
 
 ## Codigo
@@ -88,15 +95,14 @@ Envio individual: variable `TRA_EMITTER_ENABLED=yes`, `TRA_ENABLED=yes-real`, wo
 `order_id` y `send`. Comprobar en pms.mincit.gov.co "Mis Huespedes". Solo despues de un aceptado verificado:
 `TRA_AUTO_SEND=yes`.
 
-## Celular (Odoo > Registro SIRE/TRA). Revisada la configuracion; NO probado en un telefono
-| Tarea | Donde |
+## Celular: app Odoo > Registro SIRE/TRA (configuracion revisada; NO probado en telefono)
+| Tarea | Pasos |
 | --- | --- |
-| Pendientes y alertas | Huespedes (filtros: Por validar, Alojados, SIRE entrada/salida por reportar, TRA por reportar, Incierto o rechazado); Hoja guiada SIRE/TRA |
-| Llegada / salida | Ficha: llenar fecha y hora, o solo fecha; accion "Registrar llegada/salida real" |
-| Completar datos | Ficha; accion "Validar datos" |
-| Constancias | Reportes SIRE externos (2 registros, numeros; sin PDF adjunto) e Intentos y evidencia |
-
-No hay botones en la ficha: las operaciones estan en el menu de acciones.
+| 1. Pendientes | Huespedes > filtros: Por validar, Validados sin llegada, Alojados, SIRE entrada/salida por reportar, TRA por reportar |
+| 2. Llegada real | Abrir ficha validada > "Hora real de llegada (a registrar)" o "Fecha real de llegada sin hora" + "Evidencia del movimiento" > guardar > Acciones (engranaje) > "[SIRE/TRA] Registrar llegada real" |
+| 3. Salida | Igual con los campos de salida > "[SIRE/TRA] Registrar salida real" |
+| 4. Completar datos | Abrir ficha, editar, guardar > Acciones > "[SIRE/TRA] Validar datos" (el aviso dice que falta) |
+| 5. Alertas y constancias | Icono del reloj (actividades); menus Reportes SIRE externos e Intentos y evidencia |
 
 ## TRA (25/12 21:25)
 No hay otra estancia elegible: solo 22317 tiene salida real y su motivo no tiene equivalencia respaldada. Emisor sin
@@ -107,4 +113,4 @@ Correo sin mensajes nuevos desde las 19:55. Huespedes 22332 y 22347 sin respuest
 
 ## Autorizaciones
 25/12: piloto, lotes 1 a 3, PQRS, llegada 22333 con evidencia. NO: facturar, confirmar, pagos, mensajes nuevos, activar TRA,
-reenviar 22330.
+reenviar 22330 ni 22333. Autorizado enviar el enlace del 22333 (25/12 21:34), aun sin enviar.
