@@ -1,4 +1,4 @@
-var WHATSAPP_NUMERO="573188983167",WHATSAPP_MENSAJE_BASE="Hola, quiero informacion sobre los hospedajes de Atheron Suite en Zipaquira.",GA4_ID="G-KXXM0LJKK9";
+var WHATSAPP_NUMERO="573188983167",WHATSAPP_MENSAJE_BASE="Hola, quiero informacion sobre los hospedajes de Atheron Suite en Zipaquira.",GA4_ID="G-XKXM0LJKK9";
 /* Analitica (GA4) SOLO con consentimiento. ATH-WEB-META-025. Ver docs/ATH-WEB-META-025-privacidad.md.
    - La libreria gtag.js NO esta en el HTML: se descarga unicamente cuando el visitante acepta.
    - El atributo data-analitica del <script> lo pone Base.astro: "consentimiento" (textos legales publicados) o "apagada" (borrador: no se hace nada).
