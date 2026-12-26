@@ -1,0 +1,34 @@
+# ATH-HOTELS-SIRE-TRA-001 · Simulacion TRA de SOLO LECTURA (nunca pasa --send, no recibe TRA_TOKEN).
+# Lista los pedidos con TRA pendiente y salida real, y comprueba cada uno. La salida lleva solo ids y codigos.
+name: tra-simulacion
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/tra-simulacion]
+permissions:
+  contents: read
+jobs:
+  simular:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: integrations/smoobu-odoo-connector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Comprobacion sin envio
+        env:
+          ODOO_BASE_URL: ${{ vars.ODOO_BASE_URL }}
+          ODOO_DATABASE: ${{ vars.ODOO_DATABASE }}
+          ODOO_API_KEY: ${{ secrets.ODOO_API_KEY }}
+        run: |
+          lista=$(TRA_TRIGGER=schedule node scripts/tra-emit.mjs || true)
+          echo "::notice title=tra-pendientes::$lista"
+          ids=$(echo "$lista" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log((JSON.parse(s).orders_with_pending_tra||[]).join(" "))}catch{}})')
+          for id in $ids; do
+            r=$(TRA_ONLY_ORDER=$id node scripts/tra-emit.mjs || true)
+            echo "::notice title=tra-simulacion-$id::$r"
+          done
