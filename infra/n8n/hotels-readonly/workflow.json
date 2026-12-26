@@ -1,0 +1,71 @@
+{
+  "name": "ATH-AI-004 — Cierre Hotels de solo lectura",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota"
+  },
+  "nodes": [
+    {
+      "id": "ath-hotels-0",
+      "name": "Inicio manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        260,
+        240
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ath-hotels-1",
+      "name": "Datos ficticios",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        510,
+        240
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{\n  \"asOf\": \"2026-12-16T20:00:00-05:00\",\n  \"sources\": {\"gmail\":\"ok\",\"smoobu\":\"ok\",\"odoo\":\"ok\",\"cartera\":\"sin_acceso\",\"extracto\":\"sin_acceso\"},\n  \"evidence\": [\n    {\"id\":\"SIM-1\",\"source\":\"alerta\",\"reference\":\"SIM-GMAIL-1\",\"bankRef\":\"SIM-BANCO-1\",\"account\":\"SIM-CTA\",\"date\":\"2026-12-16\",\"direction\":\"entrada\",\"amount\":20000000,\"payer\":\"Cliente ficticio\"}\n  ],\n  \"reservations\": [\n    {\"id\":\"SIM-R1\",\"unit\":\"Hotels\",\"active\":true,\"room\":\"301\",\"payer\":\"Cliente ficticio\",\"expectedDate\":\"2026-12-16\",\"expectedAmount\":20000000,\"total\":50000000,\"previouslyPaid\":0}\n  ],\n  \"odoo\": [],\n  \"balances\": []\n}\n}];"
+      }
+    },
+    {
+      "id": "ath-hotels-2",
+      "name": "Cierre Hotels",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        240
+      ],
+      "parameters": {
+        "jsCode": "// Source for the n8n Code node. Monetary values are integer centavos.\nfunction reconcile(input) {\n  const { asOf, evidence = [], reservations = [], odoo = [], balances = [], sources = {} } = input;\n  if (typeof asOf !== 'string' || !Number.isFinite(Date.parse(asOf))) {\n    throw new Error('asOf must be a timestamp');\n  }\n  const day = new Intl.DateTimeFormat('sv-SE', {\n    timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit',\n  }).format(new Date(asOf));\n  const groups = new Map();\n  for (const item of evidence) {\n    if (!item.id || !item.source || !item.reference) throw new Error('Evidence identity required');\n    const key = item.bankRef && item.account\n      ? JSON.stringify([item.account, item.bankRef])\n      : JSON.stringify([item.source, item.id]);\n    const group = groups.get(key) ?? [];\n    if (!group.some(row => row.source === item.source && row.id === item.id)) group.push(item);\n    groups.set(key, group);\n  }\n\n  const normalize = value => String(value ?? '').normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim().replace(/\\s+/g, ' ');\n  const movements = [];\n  const questions = [];\n  for (const group of groups.values()) {\n    const bankItems = group.filter(item => ['extracto', 'alerta'].includes(item.source));\n    const item = bankItems.find(row => row.source === 'extracto') ?? bankItems[0] ?? group[0];\n    if (item.date !== day) continue;\n    const movement = {\n      date: item.date, amount: item.amount, direction: item.direction, thirdParty: item.payer ?? null,\n      unit: 'Hotels', kind: item.kind ?? 'sin_clasificar',\n      evidence: group.map(row => ({ source: row.source, reference: row.reference })),\n      odoo: sources.odoo === 'ok' ? 'sin_coincidencia' : 'sin_verificar',\n    };\n    movements.push(movement);\n    const review = (reason, question) => {\n      movement.status = reason;\n      movement.pending = questions.length + 1;\n      questions.push({ number: movement.pending, reference: item.reference, question });\n    };\n    if (!bankItems.length) {\n      review('solo_soporte', '¿Cuál es el movimiento bancario que corresponde a este soporte?');\n      continue;\n    }\n    if (!Number.isSafeInteger(item.amount) || item.amount <= 0 ||\n        group.some(row => row.amount !== item.amount || row.direction !== item.direction)) {\n      review('evidencia_en_conflicto', '¿Qué importe y sentido confirma el extracto?');\n      continue;\n    }\n    const posted = item.bankRef && item.account ? odoo.filter(row =>\n      row.bankRef === item.bankRef && row.account === item.account) : [];\n    if (posted.length) {\n      if (posted.length === 1 && posted[0].amount === item.amount &&\n          posted[0].direction === item.direction && posted[0].state === 'posted') {\n        movement.odoo = 'publicado';\n        movement.odooReference = posted[0].reference;\n        movement.reservationId = posted[0].reservationId ?? null;\n        movement.status = 'ya_registrado';\n      } else {\n        movement.odoo = 'requiere_revision';\n        review('odoo_en_revision', '¿Qué registro de Odoo corresponde a esta referencia bancaria?');\n      }\n      continue;\n    }\n    if (item.direction !== 'entrada' ||\n        !['sin_clasificar', 'anticipo', 'hospedaje'].includes(movement.kind)) {\n      review('concepto_en_revision', '¿Cuál es el concepto y la contrapartida de este movimiento?');\n      continue;\n    }\n    if (!item.bankRef || !item.account) {\n      movement.odoo = 'sin_verificar';\n      review('falta_referencia', '¿Cuál es la referencia bancaria y la cuenta de este abono?');\n      continue;\n    }\n    if (sources.smoobu !== 'ok' || sources.odoo !== 'ok') {\n      review('fuente_pendiente', '¿Podemos verificar la reserva y los registros previos cuando regresen las fuentes?');\n      continue;\n    }\n    const candidates = reservations.filter(row => row.active === true && row.unit === 'Hotels' &&\n      (item.reservationId ? row.id === item.reservationId :\n        normalize(item.payer) && normalize(item.payer) === normalize(row.payer) &&\n        row.expectedDate === item.date && row.expectedAmount === item.amount));\n    if (candidates.length !== 1) {\n      movement.candidateIds = candidates.map(row => row.id);\n      review('reserva_por_confirmar', '¿A qué reserva corresponde este abono?');\n      continue;\n    }\n    const [reservation] = candidates;\n    movement.reservationId = reservation.id;\n    movement.room = reservation.room;\n    movement.evidence.push({ source: 'smoobu', reference: reservation.reference ?? reservation.id });\n    if (!Number.isSafeInteger(reservation.total) || !Number.isSafeInteger(reservation.previouslyPaid) ||\n        reservation.previouslyPaid < 0 || reservation.total - reservation.previouslyPaid < item.amount) {\n      review('tarifa_o_saldo_en_revision', '¿Cuál es la tarifa confirmada y cuánto se había aplicado antes del abono?');\n      continue;\n    }\n    movement.status = 'propuesta';\n    movement.kind = movement.kind === 'hospedaje' ? 'hospedaje' : 'anticipo';\n    movement.remaining = reservation.total - reservation.previouslyPaid - item.amount;\n  }\n\n  const proposedByReservation = new Map();\n  for (const movement of movements.filter(row => row.status === 'propuesta')) {\n    const related = proposedByReservation.get(movement.reservationId) ?? [];\n    related.push(movement);\n    proposedByReservation.set(movement.reservationId, related);\n  }\n  for (const related of proposedByReservation.values()) {\n    if (related.length < 2) continue;\n    const number = questions.length + 1;\n    questions.push({\n      number, reference: related[0].evidence[0].reference,\n      question: '¿Cómo se aplican en conjunto los abonos de esta reserva?',\n    });\n    for (const movement of related) {\n      movement.status = 'abonos_por_aplicar';\n      movement.pending = number;\n      delete movement.remaining;\n    }\n  }\n\n  return {\n    day, asOf, sources, movements, questions,\n    balances: balances.filter(row => row.source === 'extracto' && row.asOf && row.reference &&\n      Number.isSafeInteger(row.amount)),\n    balanceStatus: 'Verificar las cuentas sin saldo de extracto para este corte',\n    counts: {\n      proposals: movements.filter(row => row.status === 'propuesta').length,\n      alreadyPosted: movements.filter(row => row.status === 'ya_registrado').length,\n      pending: questions.length,\n    },\n  };\n}\n\nreturn [{json: reconcile($input.first().json)}];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Inicio manual": {
+      "main": [
+        [
+          {
+            "node": "Datos ficticios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Datos ficticios": {
+      "main": [
+        [
+          {
+            "node": "Cierre Hotels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
