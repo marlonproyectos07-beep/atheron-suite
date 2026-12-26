@@ -1,15 +1,42 @@
 # ATH-HOTELS-SIRE-TRA-001 — documento maestro de continuidad
 
-Corte: 25/12/2026, 23:00 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
+Corte: 26/12/2026, 00:05 (Bogota), cierre de jornada. Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
-## Siguiente tarea ejecutable
-1. TRA: conseguir una estancia real cuyo huesped declare exactamente "Trabajo", o la lista de motivos del MinCIT;
-   y confirmar con la contadora el valor sin impuestos de esa estancia (huesped principal y acompanantes).
-2. Gerencia: iniciar sesion en pms.mincit.gov.co/home (usuario = RNT; reCAPTCHA y boton los pulsa una persona) para
-   comprobar el primer reporte en Mis Huespedes. No pulsar "Generar token" (cambiaria el token en uso).
-3. Vigilar la respuesta del formulario del 22333 (registro 103) y revisar las fichas 32 y 33 (respaldo: adjunto en el
-   pedido 22333).
+## Siguiente tarea ejecutable (26/12)
+1. Gerencia responde sobre el candidato A: llego alguien mas desde el 16/12 y confirma salida el 19/12.
+2. Con su visto bueno, enviar al candidato A UNA solicitud (texto abajo) para fecha de nacimiento, procedencia y consentimiento.
+3. Contadora: valor sin impuestos de A (405.000 pagados) y de C (444.000 pagados).
+4. Con ficha validada y valor confirmado: un solo envio TRA y comprobarlo en Mis Huespedes. Emisor apagado hasta entonces.
+5. Prueba movil (guia en Claude Docs: "Guia de prueba movil SIRE/TRA").
+No repetir: busqueda WhatsApp "trabajo" de diciembre, ni el ensayo del formulario.
+
+## Candidatos TRA con motivo de trabajo (diciembre; fuentes: WhatsApp, Odoo, alertas Bancolombia)
+Ninguno cumple todo. No se envio nada ni se creo ningun registro.
+
+| | A: pedido 22377 | B: huesped del 19/12 | C: grupo del 11-13/12 (sin pedido) |
+|---|---|---|---|
+| Motivo escrito por el huesped | "Trabajo" | "Trabajo" | "Trabajo en evento" |
+| Alojamiento | Suite 301 | Hotel aliado: EXCLUIDO (no es del RNT) | cotizado 201 y 202 |
+| Estancia | 14/12 a 19/12 segun chat (Odoo solo 14-15) | 19-20/12 | 11/12 a 13/12; llegada a Zipaquira dicha en chat |
+| Pagado | 405.000 (65+65+165+110) | no aplica | 444.000 (222+222), igual a lo cotizado |
+| Falta | acompanante (pregunto precio para 2 el 16/12), nacimiento, procedencia, consentimiento, valor sin impuestos, ficha | - | cotizado 6 personas y hay datos de 5, pedido, fichas, consentimiento, confirmar alojamiento, valor sin impuestos |
+
+Solicitud preparada para A (NO enviada): "Hola, le saluda Atheron Suite. Para completar el registro obligatorio de su estadia
+de diciembre necesitamos: fecha de nacimiento, ciudad de la que venia al llegar, si alguien mas se hospedo con usted y en
+que noches, y su autorizacion para el tratamiento de datos (le enviamos el enlace). Gracias."
+
+Aparte: el pedido 22377 refleja 1 noche y 65.000; hay 405.000 recibidos. Conciliar sin registrar pagos duplicados.
+
+## Formulario sin duplicados: PROBADO en Odoo real aislado (25/12 23:40)
+Copia `atheron1-pruebas-20261226` neutralizada (sin correo, WhatsApp, pagos ni webhooks; vence sola). Codigo de la accion
+2021 igual al de produccion. Huesped ficticio con 2 fichas parciales, formulario enviado por la ruta publica: ambas
+quedaron completas (recibido); 0 huespedes, pedidos, contactos, pagos, asientos, correos, intentos TRA ni reportes SIRE
+nuevos. El enlace real del 22333 no se uso.
+
+## Pendientes conservados
+Respuesta MinCIT; valor sin impuestos (contadora); PQRS Migracion 577825; consentimiento del 22333 (enlace vence 31/12);
+extranjeros 22332 y 22338; reservas historicas.
 
 ## Corte 23:00: duplicacion corregida, accion 164 y Casa
 - Formulario (PR #153): DESPLEGADO en la accion 2021. Antes de escribir, el codigo en produccion coincidia con la base;
