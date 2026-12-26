@@ -1,34 +1,47 @@
 # ATH-HOTELS-SIRE-TRA-001 — documento maestro de continuidad
 
-Corte: 26/12/2026, 00:05 (Bogota), cierre de jornada. Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
+Corte: 25/12/2026, 23:40 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
-## Siguiente tarea ejecutable (26/12)
-1. Gerencia responde sobre el candidato A: llego alguien mas desde el 16/12 y confirma salida el 19/12.
-2. Con su visto bueno, enviar al candidato A UNA solicitud (texto abajo) para fecha de nacimiento, procedencia y consentimiento.
-3. Contadora: valor sin impuestos de A (405.000 pagados) y de C (444.000 pagados).
-4. Con ficha validada y valor confirmado: un solo envio TRA y comprobarlo en Mis Huespedes. Emisor apagado hasta entonces.
-5. Prueba movil (guia en Claude Docs: "Guia de prueba movil SIRE/TRA").
-No repetir: busqueda WhatsApp "trabajo" de diciembre, ni el ensayo del formulario.
+## Siguiente tarea ejecutable
+1. Respuesta del candidato A al mensaje enviado el 25/12 23:33 (un solo check, sin entrega confirmada a las 23:39). NO reenviar.
+2. Gerencia: que decian las dos notas de voz del 16/12 y si llego un acompanante (no fue posible escucharlas).
+3. Gerencia decide la conciliacion del 22377 (abajo). Sin esa decision no se toca ningun asiento ni pedido.
+4. Contadora: valor sin impuestos de A (405.000) y de C (444.000).
+5. Prueba movil junto con Gerencia (guia en Claude Docs: "Guia de prueba movil SIRE/TRA").
+No repetir: busqueda WhatsApp "trabajo" de diciembre, ni el ensayo del formulario salvo que cambie su codigo.
 
-## Candidatos TRA con motivo de trabajo (diciembre; fuentes: WhatsApp, Odoo, alertas Bancolombia)
-Ninguno cumple todo. No se envio nada ni se creo ningun registro.
+## A: auditoria del pedido 22377 (solo lectura)
+- Causa de "una noche": Smoobu tiene CINCO reservas directas de una noche en la 301 (14-15, 15-16, 16-17, 17-18 y 18-19/12).
+  La recuperacion historica (lote 2) creo el pedido a partir de una sola (la del 14-15): borrador, 65.000, sin factura.
+- Ya existe la factura interna VENT/0675 (17/12, pagada, 295.000, sin pedido asociado): noches 14 a 18, un adicional
+  acordado y un descuento. Cuadra con 65.000 + 65.000 (pagos) + 165.000 (linea bancaria conciliada).
+- Faltan en Odoo: la noche 18-19 y el pago de 110.000 del 19/12 (alerta bancaria y comprobante en WhatsApp).
+  Total 295.000 + 110.000 = 405.000. La linea de VENT/0675 sobre la noche 17-18 dice "salida 18/12"; la salida fue el 19.
+- Propuesta NO ejecutada: (a) no facturar el 22377, porque duplicaria los 295.000; (b) importar una sola vez el
+  movimiento de 110.000 con el extracto; (c) factura interna VENT solo por la diferencia, si Gerencia la autoriza y
+  confirma el concepto; (d) dejar el 22377 en borrador como soporte de la ficha, anotando VENT/0675, hasta decidir si se
+  cancela.
 
-| | A: pedido 22377 | B: huesped del 19/12 | C: grupo del 11-13/12 (sin pedido) |
-|---|---|---|---|
-| Motivo escrito por el huesped | "Trabajo" | "Trabajo" | "Trabajo en evento" |
-| Alojamiento | Suite 301 | Hotel aliado: EXCLUIDO (no es del RNT) | cotizado 201 y 202 |
-| Estancia | 14/12 a 19/12 segun chat (Odoo solo 14-15) | 19-20/12 | 11/12 a 13/12; llegada a Zipaquira dicha en chat |
-| Pagado | 405.000 (65+65+165+110) | no aplica | 444.000 (222+222), igual a lo cotizado |
-| Falta | acompanante (pregunto precio para 2 el 16/12), nacimiento, procedencia, consentimiento, valor sin impuestos, ficha | - | cotizado 6 personas y hay datos de 5, pedido, fichas, consentimiento, confirmar alojamiento, valor sin impuestos |
+## C: grupo del 11-13/12 (verificado en chat, sin pedido)
+- Llego: mensajes de llegada el 11/12 por la manana e instrucciones de ingreso; salida el 13/12.
+- Habitaciones: se cotizaron 201 y 202. El 11/12 se acordo entregar UNA ese dia y la otra al dia siguiente; el 12/12 se
+  aviso que ambas quedaban listas. El chat no dice cual se uso la primera noche ni cuantos durmieron en cada una.
+- Personas: el 12/12 piden transporte para 6; hay datos de 5.
+- Smoobu: la lista del 11-13/12 no muestra reserva a nombre del titular en 201/202; el calendario muestra bloqueos manuales
+  (el revisado, sin titulo ni nota).
+- Soportes: 222.000 el 10/12 y 222.000 el 12/12 en extracto de Odoo, ambos SIN conciliar; no hay factura por 444.000 ni
+  222.000. No se creo pedido.
 
-Solicitud preparada para A (NO enviada): "Hola, le saluda Atheron Suite. Para completar el registro obligatorio de su estadia
-de diciembre necesitamos: fecha de nacimiento, ciudad de la que venia al llegar, si alguien mas se hospedo con usted y en
-que noches, y su autorizacion para el tratamiento de datos (le enviamos el enlace). Gracias."
+## Candidatos TRA con motivo de trabajo (diciembre)
+Ninguno cumple todo. No se envio nada a TRA ni se calculo ningun impuesto.
+- A (pedido 22377, principal): motivo "Trabajo", 14-19/12, 405.000. Faltan acompanante, nacimiento, procedencia,
+  consentimiento (el enlace aun no se ha generado), valor sin impuestos y ficha.
+- B (19-20/12): EXCLUIDO, se alojo en hotel aliado (fuera del RNT).
+- C (grupo 11-13/12): motivo "Trabajo en evento", 444.000. Faltan sexto huesped, pedido, fichas, consentimiento,
+  reparto por habitacion y valor sin impuestos.
 
-Aparte: el pedido 22377 refleja 1 noche y 65.000; hay 405.000 recibidos. Conciliar sin registrar pagos duplicados.
-
-## Formulario sin duplicados: PROBADO en Odoo real aislado (25/12 23:40)
+## Formulario sin duplicados: PROBADO en Odoo real aislado (25/12, antes de las 23:30)
 Copia `atheron1-pruebas-20261226` neutralizada (sin correo, WhatsApp, pagos ni webhooks; vence sola). Codigo de la accion
 2021 igual al de produccion. Huesped ficticio con 2 fichas parciales, formulario enviado por la ruta publica: ambas
 quedaron completas (recibido); 0 huespedes, pedidos, contactos, pagos, asientos, correos, intentos TRA ni reportes SIRE
