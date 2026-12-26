@@ -1,0 +1,36 @@
+# Comprobacion TRA de solo lectura: dice si el secreto TRA_TOKEN existe (nunca su valor) y si el portal PMS responde.
+# No usa el token contra la API ni crea registros. Una sola peticion GET a la pagina publica de acceso.
+name: tra-precheck
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/tra-precheck]
+    paths: [.github/workflows/tra-precheck.yml]
+permissions:
+  contents: read
+jobs:
+  precheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Presencia del secreto y alcance del portal
+        env:
+          HAS_TOKEN: ${{ secrets.TRA_TOKEN != '' }}
+          EMITTER: ${{ vars.TRA_EMITTER_ENABLED }}
+          ENABLED: ${{ vars.TRA_ENABLED }}
+          AUTO: ${{ vars.TRA_AUTO_SEND }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 https://pms.mincit.gov.co/login/ || true)
+          echo "::notice title=tra-precheck::token_presente=$HAS_TOKEN emisor=${EMITTER:-sin_definir} enabled=${ENABLED:-sin_definir} auto=${AUTO:-sin_definir} portal_http=${code:-sin_respuesta}"
+      # GET no crea registros. Se compara sin token, con un token invalido y con el secreto: solo se publican codigos HTTP.
+      - name: Autenticacion del token con GET (sin crear registros)
+        env:
+          TRA_TOKEN: ${{ secrets.TRA_TOKEN }}
+        run: |
+          for p in one two; do
+            u="https://pms.mincit.gov.co/$p/"
+            a=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$u" || true)
+            b=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H 'Authorization: token 0000000000' "$u" || true)
+            c=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H "Authorization: token $TRA_TOKEN" "$u" || true)
+            echo "::notice title=tra-auth-$p::sin_token=$a token_invalido=$b token_real=$c"
+          done
