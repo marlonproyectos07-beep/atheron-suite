@@ -1,14 +1,23 @@
 # ATH-HOTELS-SIRE-TRA-001 — documento maestro de continuidad
 
-Corte: 25/12/2026, 22:05 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
+Corte: 25/12/2026, 22:20 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
 ## Siguiente tarea ejecutable
-1. Gerencia decide si se envia el enlace de registro del 22333 (ver seccion 22333). Falta consentimiento y ficha
-   completa en Odoo.
-2. Probar el celular con la proxima llegada real (no registrar movimientos ficticios).
-3. Respuestas pendientes: MinCIT (reunion, motivos), contadora (valor sin impuestos), PQRS 577825 (Abierto,
-   Registrada, progreso 0% a las 22:00 del 25/12).
+1. Gerencia: iniciar sesion en pms.mincit.gov.co/home (usuario = RNT; reCAPTCHA y boton los pulsa una persona) para
+   revisar Mis Huespedes. No pulsar "Generar token" (cambiaria el token en uso).
+2. TRA: conseguir una estancia real cuyo huesped declare exactamente "Trabajo", o la lista de motivos del MinCIT;
+   y confirmar el valor sin impuestos de esa estancia.
+3. Vigilar la respuesta del formulario del 22333 y revisar las fichas 32 y 33 (respaldo: adjunto en el pedido 22333).
+
+## Enlace 22333 ENVIADO 25/12 22:07 (WhatsApp, entregado)
+El enlace anterior habia vencido el 19/12: se genero uno nuevo (registro 103, vence 31/12) y se comprobo que abre como
+visitante. Al responder: verificar que no se sobrescribieron ni duplicaron las fichas; el consentimiento queda con su
+fecha real. No reenviar el mensaje.
+
+## Extranjeros pendientes (segun fichas de Odoo)
+22332 (2 fichas, 14-15/12) y 22338 (1 ficha, 19-20/12): borrador, sin movimientos registrados. 22246 esta cancelado.
+Las reservas sin ficha no estan clasificadas por nacionalidad.
 
 ## PQRS Migracion: RADICADA 25/12 21:23
 N. **577825**, "Anonimo/Peticion", categoria SIRE, estado Registrada; solucion estimada 19/01/2027. Se radico por el
@@ -26,9 +35,7 @@ el control lo detuvo y se corrigio a 182.070. Stay no verificada: Smoobu sin pag
 - Guardadas en Odoo (Reportes SIRE externos, ids 4 y 3) con captura como soporte.
 - Las fichas 32 y 33 siguen en borrador, sin consentimiento ni estado SIRE propio; "Validar datos" sigue exigiendo
   habitacion y consentimiento. No se salto el control.
-- Enlace de registro: destinatario verificado y sin envio previo, pero NO enviado: no se comprobo como el formulario
-  (automatizacion 210) trata las dos fichas existentes. Quien chatea es el acompañante, y el primer bloque del
-  formulario es el huesped principal: hay riesgo de sobrescribir o duplicar.
+- Constancias comprobadas contra los registros 3 y 4 (25/12). Enlace: ver seccion propia.
 
 ## Alertas en Odoo (funcionan sin Claude ni ChatGPT)
 - Accion 163 "[SIRE] Alertas de plazo y reporte pendiente", cada hora (ya existia).
@@ -104,7 +111,9 @@ Envio individual: variable `TRA_EMITTER_ENABLED=yes`, `TRA_ENABLED=yes-real`, wo
 | 4. Completar datos | Abrir ficha, editar, guardar > Acciones > "[SIRE/TRA] Validar datos" (el aviso dice que falta) |
 | 5. Alertas y constancias | Icono del reloj (actividades); menus Reportes SIRE externos e Intentos y evidencia |
 
-## TRA (25/12 21:25)
+## TRA (25/12 22:15)
+Sin respuesta del MinCIT al seguimiento de las 19:35. El secreto del token no se puede leer: que corresponde al RNT
+solo quedara demostrado cuando el primer reporte aparezca en Mis Huespedes.
 No hay otra estancia elegible: solo 22317 tiene salida real y su motivo no tiene equivalencia respaldada. Emisor sin
 activar; no hay programacion que verificar.
 
@@ -113,4 +122,4 @@ Correo sin mensajes nuevos desde las 19:55. Huespedes 22332 y 22347 sin respuest
 
 ## Autorizaciones
 25/12: piloto, lotes 1 a 3, PQRS, llegada 22333 con evidencia. NO: facturar, confirmar, pagos, mensajes nuevos, activar TRA,
-reenviar 22330 ni 22333. Autorizado enviar el enlace del 22333 (25/12 21:34), aun sin enviar.
+reenviar 22330 ni 22333. Enlace del 22333: enviado.
