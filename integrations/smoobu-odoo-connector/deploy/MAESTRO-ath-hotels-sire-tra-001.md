@@ -1,14 +1,27 @@
 # ATH-HOTELS-SIRE-TRA-001 — documento maestro de continuidad
 
-Corte: 25/12/2026, 22:20 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
+Corte: 25/12/2026, 23:00 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
 ## Siguiente tarea ejecutable
-1. Gerencia: iniciar sesion en pms.mincit.gov.co/home (usuario = RNT; reCAPTCHA y boton los pulsa una persona) para
-   revisar Mis Huespedes. No pulsar "Generar token" (cambiaria el token en uso).
-2. TRA: conseguir una estancia real cuyo huesped declare exactamente "Trabajo", o la lista de motivos del MinCIT;
-   y confirmar el valor sin impuestos de esa estancia.
-3. Vigilar la respuesta del formulario del 22333 y revisar las fichas 32 y 33 (respaldo: adjunto en el pedido 22333).
+1. TRA: conseguir una estancia real cuyo huesped declare exactamente "Trabajo", o la lista de motivos del MinCIT;
+   y confirmar con la contadora el valor sin impuestos de esa estancia (huesped principal y acompanantes).
+2. Gerencia: iniciar sesion en pms.mincit.gov.co/home (usuario = RNT; reCAPTCHA y boton los pulsa una persona) para
+   comprobar el primer reporte en Mis Huespedes. No pulsar "Generar token" (cambiaria el token en uso).
+3. Vigilar la respuesta del formulario del 22333 (registro 103) y revisar las fichas 32 y 33 (respaldo: adjunto en el
+   pedido 22333).
+
+## Corte 23:00: duplicacion corregida, accion 164 y Casa
+- Formulario (PR #153): DESPLEGADO en la accion 2021. Antes de escribir, el codigo en produccion coincidia con la base;
+  despues se releyo y coincide con el nuevo. Completa la ficha existente, no toca llegadas ni fichas validadas y no
+  genera reportes SIRE. PROBADO solo en entorno aislado (ORM simulado, 565/565), no con un envio real en Odoo.
+  Reversion: `delta-form-dedup-base-2026-12-26.mjs`.
+- Accion 164: ejecutada sola por programacion a las 22:26:48, 0 fallos, siguiente 23:24:55; 1 actividad (22317), sin
+  duplicado.
+- "Casa": el certificado RNT 235267 (expedido 18/03/2026, vence 31/03/2027) dice "Viviendas turisticas - Casa
+  turistica". Coincide. `x_tra_config_verified` marcado en Odoo (reversion: desmarcar). El manual Grupo 2 no enumera
+  las opciones del desplegable; la habitacion va en `numero_habitacion`.
+- `CONFIG_ESTABLECIMIENTO_NO_VERIFICADA` queda resuelto; siguen los otros tres bloqueos. No se envio ningun reporte TRA.
 
 ## Enlace 22333 ENVIADO 25/12 22:07 (WhatsApp, entregado)
 El enlace anterior habia vencido el 19/12: se genero uno nuevo (registro 103, vence 31/12) y se comprobo que abre como
@@ -42,7 +55,7 @@ el control lo detuvo y se corrigio a 182.070. Stay no verificada: Smoobu sin pag
 - Accion 164 "[TRA] Alertas de reporte pendiente", cada hora (nueva; `tra-alertas-odoo-2026-12-25.py`). Ejecutada dos
   veces: 1 actividad (22317), sin duplicado ni correo. Reversion: desactivarla.
   Verificada 25/12: activa, cada 1 hora, 0 fallos, ultima 21:24, siguiente 22:24; aviso solo como actividad al usuario
-  de gerencia. Falta observar varias ejecuciones programadas.
+  de gerencia. Ejecucion programada comprobada 22:26.
 - En el celular: actividades (icono del reloj) de Odoo. NO probado en telefono.
 
 ## Codigo
@@ -91,7 +104,6 @@ acompanantes, fechas, tipo de acomodacion, establecimiento y RNT. Bloqueos:
 | --- | --- |
 | `MOTIVO_EQUIVALENCIA_NO_VERIFICADA` (no sustituir el declarado) | MinCIT |
 | `IMPORTE_SIN_CONFIRMAR` (valor sin impuestos) | contadora |
-| `CONFIG_ESTABLECIMIENTO_NO_VERIFICADA` | gerencia |
 | `TRA_ENABLED_APAGADO` (a proposito) | gerencia |
 
 El bloqueo `SIN_TOKEN` es de la simulacion (no se le pasa); el secreto existe (GET 405 con token, 401 sin el: indicio
