@@ -12,6 +12,33 @@ Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath
 5. TRA bloqueado. A: el mensaje fue leido y no hay respuesta; NO reenviar. La ciudad de residencia consta en el chat;
    faltan procedencia, nacimiento, acompanante, consentimiento, valor sin impuestos y ficha.
 
+## Operacion real 26/12 (manana)
+- URGENTE: el titular del enlace del 22333 lo abrio a las 07:33, no quedo ninguna respuesta guardada y escribio que el
+  formulario no deja ingresar datos. Causa sin determinar. HIPOTESIS: el bloque del huesped principal es obligatorio y
+  quien escribe es el acompanante. No se probo con su enlace. No se logro abrir una copia aislada (menu de bases no
+  visible). Pendiente: captura del huesped.
+- Hoy no hay estancias directas. Candidato TRA: 22363 (Booking, 2 adultos, 26-27/12): tarifa 103.500 + IVA 19.665 =
+  123.165. Falta motivo, datos de ambos, consentimiento, llegada y salida reales. Primeras directas: 30/12 y 02/01.
+
+### Procedimiento TRA para una estancia
+1. Antes de llegar: confirmar pedido unico en Odoo y desglose sin impuestos (contadora confirma que valor se reporta).
+2. A la llegada: datos de cada huesped, motivo dicho por el huesped y autorizacion expresa. Mientras el formulario no
+   este verificado, recepcion los toma con el documento a la vista y conserva la autorizacion escrita.
+3. Registrar llegada real y validar la ficha. A la salida: registrar salida real.
+4. Precheck de solo lectura. Si no hay bloqueos: un solo envio manual (`tra-emitter`, `order_id` + `send`).
+5. Aceptado solo si aparece en "Mis Huespedes" de pms.mincit.gov.co; guardar codigo y constancia.
+
+## Sincronizacion Smoobu y ampliaciones
+- La clave es el ID de reserva de Smoobu (`SMOOBU-<id>`). La programada corre en modo real y solo CREA borradores.
+- Ampliacion como reserva nueva: genera otro pedido aparte; no se une a la estancia.
+- Cambio de fecha en la misma reserva: con estancia iniciada queda BLOQUEADO (ESTANCIA_INICIADA, TARIFA_DISTINTA si cambia
+  el total); futura y con igual total, requiere aprobacion. Nunca se aplica sola. Simulado con el planificador y datos
+  ficticios, sin Odoo. Por lo mismo, un ajuste manual del 22377 no lo revierte la sincronizacion.
+
+## Preview movil
+- Falla en 5 de 5 ramas/PR sin `integrations/atheron-mobile-api` y compila en la que la tiene (#117). El registro de Vercel
+  requiere sesion: causa exacta aun sin leer.
+
 ## Novedades 26/12 (solo lectura)
 - MinCIT: correo del 25/12 sobre motivo y tipo de acomodacion, sin respuesta.
 - Migracion: PQRS 577825 abierta, solucion estimada 19/01/2027 (ficha que estaba abierta, sin recargar). El correo del
