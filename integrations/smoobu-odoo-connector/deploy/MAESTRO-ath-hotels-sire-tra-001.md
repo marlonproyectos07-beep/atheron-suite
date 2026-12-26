@@ -1,17 +1,38 @@
 # ATH-HOTELS-SIRE-TRA-001 — documento maestro de continuidad
 
-Corte: 25/12/2026, 21:20 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
+Corte: 25/12/2026, 21:30 (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
 ## Siguiente tarea ejecutable
-1. Gerencia: radicar la PQRS (`pqrs-migracion-sire-2026-12-25.md`) y anotar el radicado.
-2. MinCIT: reunion del 18/12 no atendida; nueva fecha pedida (18/12 y 25/12), sin respuesta. Alli se pide la lista de
-   valores de "motivo", tipo de acomodacion y ambiente de prueba.
-3. SIRE 22333: gerencia confirma la llegada del 18/12; registrar movimientos, completar y reportar (va tarde).
-4. Lote 3 (abajo): solo con autorizacion.
+1. Gerencia: entrar a SIRE (sesion de la representante legal) y reportar el 22333 (entrada 18/12, salida 19/12 07:54).
+   Va tarde.
+2. Obtener el consentimiento del huesped del 22333 (enlace de registro) y confirmar habitacion; luego registrar
+   llegada/salida y constancias en Odoo.
+3. Respuestas pendientes: MinCIT (reunion, motivos), contadora (valor sin impuestos), PQRS 577825.
+
+## PQRS Migracion: RADICADA 25/12 21:23
+N. **577825**, "Anonimo/Peticion", categoria SIRE, estado Registrada; solucion estimada 19/01/2027. Se radico por el
+acceso anonimo (sin cuenta); el texto identifica a ATHERON y pide respuesta al correo de la empresa. La constancia
+(captura) se entrego a gerencia. El enlace de seguimiento no se publica aqui.
+
+## Lote 3 EJECUTADO (autorizado 25/12)
+Pedidos 22380 a 22389, en borrador, sin turnos, facturas, pagos ni correos. Contactos reutilizados: 22380, 22385 (y
+22386/22387 comparten huesped). El 22380 se creo primero con total 1 (`x_precio_manual` es un valor, no un si/no);
+el control lo detuvo y se corrigio a 182.070. Stay no verificada: Smoobu sin pago.
+
+## 22333: evidencia suficiente, registro BLOQUEADO
+WhatsApp del hotel: 18/12 18:13 el equipo confirma que ya subio; 19/12 07:54 el huesped avisa que salen. PPT coincide,
+destino en ficha, sin intentos previos. "Validar datos" rechaza la ficha 33 por: habitacion y consentimiento. No se
+marca consentimiento ni se escribe la fecha saltando el control.
+
+## Alertas en Odoo (funcionan sin Claude ni ChatGPT)
+- Accion 163 "[SIRE] Alertas de plazo y reporte pendiente", cada hora (ya existia).
+- Accion 164 "[TRA] Alertas de reporte pendiente", cada hora (nueva; `tra-alertas-odoo-2026-12-25.py`). Ejecutada dos
+  veces: 1 actividad (22317), sin duplicado ni correo. Reversion: desactivarla.
+- En el celular: actividades (icono del reloj) de Odoo. NO probado en telefono.
 
 ## Codigo
-PR #145 a #148 en `main`. `tra-simulacion.yml`: comprobacion TRA de solo lectura (nunca envia).
+PR #145 a #149 en `main`. `tra-simulacion.yml`: comprobacion TRA de solo lectura.
 
 ## Cambios en produccion (atheron1), todos en borrador; reversion = cancelar, no borrar
 | Bloque | Pedidos |
@@ -19,6 +40,7 @@ PR #145 a #148 en `main`. `tra-simulacion.yml`: comprobacion TRA de solo lectura
 | Piloto | 22372 |
 | Lote 1 | 22373, 22374, 22375 |
 | Lote 2 | 22376 (110.000), 22377 (65.000), 22378 (50.000), 22379 (200.000) |
+| Lote 3 | 22380 a 22389 (total 1.344.105) |
 
 - Comprobado uno a uno: 0 turnos, facturas, pagos, correos.
 - Respaldo lote 2: 22376 pagado en Smoobu; 22377 pagado en Smoobu y pago en Odoo; 22378 recibo de efectivo
@@ -35,25 +57,6 @@ menciona habitacion. Falta que gerencia confirme cual uso; si fue 203, corregir 
 Smoobu 163437188: 1 noche (07-08/12), 301, directa, 4 adultos, 200.000. Su nota registra pago completo por QR verificado
 contra la alerta bancaria del 07/12. Sin impuesto discriminado. Pendiente: pago no registrado en Odoo (conciliar) y
 0 fichas de huesped para 4 personas. 22376-22379: borrador, 1 pedido por referencia, 0 turnos, facturas y fichas.
-
-## Lote 3 PREPARADO, NO ejecutado (10 de Booking)
-Sin pedido previo, sin cruce de habitacion (turno propio, Casa Completa manual y pedidos) al 25/12. Total = precio
-Smoobu + IVA que Smoobu trae en el detalle, igual que hizo la sincronizacion en 22303.
-
-| Reserva | Total |
-| --- | --- |
-| 7524 | 182.070 |
-| 8789 | 91.035 |
-| 1714 | 85.680 |
-| 1842 | 117.810 |
-| 2548 | 294.525 |
-| 0353 | 123.165 |
-| 0533 | 85.680 |
-| 0534 | 160.650 |
-| 3787 | 53.550 |
-| 9392 | 149.940 |
-
-Limite: Smoobu las marca sin pago y no consta que el huesped se haya presentado (revisar no-show en Booking).
 
 ## Recuperacion: resto
 | Grupo | Reservas (4 digitos) |
@@ -95,10 +98,13 @@ Envio individual: variable `TRA_EMITTER_ENABLED=yes`, `TRA_ENABLED=yes-real`, wo
 
 No hay botones en la ficha: las operaciones estan en el menu de acciones.
 
-## Respuestas (25/12 21:15)
-MinCIT, contadora y Migracion: ninguna (Migracion: rebote). Huesped 22332: leido, sin respuesta. 22347: sin
-respuesta. 22333: respondido. No repetir mensajes.
+## TRA (25/12 21:25)
+No hay otra estancia elegible: solo 22317 tiene salida real y su motivo no tiene equivalencia respaldada. Emisor sin
+activar; no hay programacion que verificar.
+
+## Respuestas (25/12 21:30)
+Correo sin mensajes nuevos desde las 19:55. Huespedes 22332 y 22347 sin respuesta. No repetir mensajes.
 
 ## Autorizaciones
-25/12: piloto, lote 1, lote 2 (solo verificadas). NO: facturar, confirmar, pagos, mensajes nuevos, activar TRA,
+25/12: piloto, lotes 1 a 3, PQRS, llegada 22333 con evidencia. NO: facturar, confirmar, pagos, mensajes nuevos, activar TRA,
 reenviar 22330.
