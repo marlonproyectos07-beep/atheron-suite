@@ -1,0 +1,5 @@
+<data inherit_id="survey.layout" name="Registro huespedes: texto visible">
+  <xpath expr="//div[@id='wrap']" position="after">
+    <style>.o_survey_form .form-control,.o_survey_form .form-control:focus,.o_survey_form select,.o_survey_form textarea{color:#111!important;-webkit-text-fill-color:#111!important;caret-color:#111}</style>
+  </xpath>
+</data>
