@@ -24,3 +24,10 @@ Pedido 22346: invitación 106 (encuesta 3) con mensaje preparado; invitación 65
 El campo y la encuesta inactiva pueden quedarse.
 
 Nota: la extensión del navegador corta llamadas largas; comprobar el estado antes de repetir un paso.
+
+## Envío del piloto (28/12, 12:03 en adelante): NO enviado
+- La reserva sigue vigente y sin mensajes programados.
+- El chat de Booking ya contiene desde el 10/11 un enlace de registro de Smoobu: hay enlace equivalente.
+- Smoobu no muestra datos de check-in completado (no confirmado de forma concluyente).
+- La reserva de Booking tiene dos habitaciones: pedidos 22346 (invitación 106) y 22348 (invitación 67).
+- Límite detectado: "un formulario por reserva" no cubre todavía reservas de varias habitaciones.
