@@ -1,0 +1,26 @@
+# Registro único instalado en producción — 2026-12-28
+
+## Instalado
+- Campo `sale.order.x_eta_declared`.
+- Encuesta nueva (id 3), 207 preguntas, módulo `__ath_unico__`.
+- Vista `ath.registro_unico`, limitada a la encuesta 3.
+- `sa_map` (id 2021) parcheado. SHA-256 (16): 316a376e3d001fca -> eca8b5a316a41f68.
+
+## Sin cambios
+`survey_registro` sigue en la encuesta 2; `sa_invite_auto`, Smoobu, SIRE y TRA.
+
+## Probado (datos ficticios)
+Pedido 22391: apertura anónima, texto visible, condicionales, rechazo y corrección, 2 fichas, sin fecha de llegada ni factura.
+Después: pedido cancelado, fichas 43 y 44 en `rechazado`, contacto archivado.
+No probado en producción: un envío del formulario anterior tras el parche (los cambios dependen de claves exclusivas del nuevo).
+
+## Piloto
+Pedido 22346: invitación 106 (encuesta 3) con mensaje preparado; invitación 65 revocada. NO enviado.
+
+## Reversión
+1. Cargar los tres scripts y ejecutar `registroProd(lab, unico).revertir()` (desactiva vista y encuesta, revoca invitaciones nuevas).
+2. Invitación 65: `x_ath_state='invitado'`, `deadline='2026-12-31 04:59:00'`.
+3. Si hace falta, restaurar `sa_map.code` desde `registro-unico-respaldo-produccion-2026-12-28.json`.
+El campo y la encuesta inactiva pueden quedarse.
+
+Nota: la extensión del navegador corta llamadas largas; comprobar el estado antes de repetir un paso.
