@@ -31,3 +31,10 @@ Nota: la extensión del navegador corta llamadas largas; comprobar el estado ant
 - Smoobu no muestra datos de check-in completado (no confirmado de forma concluyente).
 - La reserva de Booking tiene dos habitaciones: pedidos 22346 (invitación 106) y 22348 (invitación 67).
 - Límite detectado: "un formulario por reserva" no cubre todavía reservas de varias habitaciones.
+
+## Reemplazo autorizado (28/12, 12:20): NO enviado
+- El enlace anterior sí tiene respuestas: check-in de Smoobu de la habitación 302 con 2 de 4 personas (declara 3 acompañantes).
+- El de la habitación 201 no muestra datos.
+- La invitación 106 guarda todas las fichas en el pedido 22346: no reparte entre dos habitaciones.
+- La invitación 67 es de Odoo (encuesta 2, pedido 22348), sin abrir. No es el enlace de Smoobu.
+- Sin revocaciones ni cambios; solo una nota interna en ambos pedidos.
