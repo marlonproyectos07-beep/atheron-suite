@@ -38,3 +38,11 @@ Nota: la extensión del navegador corta llamadas largas; comprobar el estado ant
 - La invitación 106 guarda todas las fichas en el pedido 22346: no reparte entre dos habitaciones.
 - La invitación 67 es de Odoo (encuesta 2, pedido 22348), sin abrir. No es el enlace de Smoobu.
 - Sin revocaciones ni cambios; solo una nota interna en ambos pedidos.
+
+## Piloto enviado (29/12 09:43)
+- 2 fichas en borrador en el pedido 22348 (ids 45 y 46), fuente `contingencia_smoobu`, sin tipo de documento ni consentimiento, sin validar.
+- Invitación 67 (Odoo, sin respuestas) revocada. El enlace de Smoobu sigue activo.
+- Enlace de la invitación 106 enviado una sola vez por el chat de la reserva en Smoobu. Entrega en Booking sin verificar (extranet sin sesión).
+- Pendiente: recibir el formulario y comprobar que no duplique las fichas 45/46; habitaciones sin asignar; sin SIRE/TRA ni llegada registrada.
+- Reversión adicional: invitación 67 -> `x_ath_state='invitado'`, `deadline='2026-12-31 04:59:00'`. Las fichas no se borran; marcarlas `rechazado` si sobran.
+- Limitación: el instrumento de tecleo de la extensión pierde caracteres en Smoobu; fijar el valor del campo y verificarlo antes de enviar.
