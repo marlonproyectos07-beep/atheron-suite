@@ -55,3 +55,12 @@ Nota: la extensión del navegador corta llamadas largas; comprobar el estado ant
 - Enviado un unico WhatsApp pidiendo solo esos datos. No reenviar.
 - Pendiente para las 4: autorizacion de datos, habitacion, llegada y salida reales.
 - No se transmitio SIRE ni TRA.
+
+## Auditoria previa a contacto (29/12 ~17:25)
+
+- El titular respondio por WhatsApp (15:30) con la residencia de los dos huespedes incompletos. No se envio otro mensaje.
+- Chat de Booking (visto desde Smoobu): sin respuesta posterior a las 09:43. Sin mensajes programados en las dos reservas. La extranet de Booking pide inicio de sesion y no se reviso.
+- Fichas: 4 en borrador, 0 validadas. La accion oficial de validacion rechaza las dos completas solo por falta de consentimiento.
+- Habitacion asignada a las dos fichas declaradas en el check-in de Smoobu.
+- Bloqueos TRA: autorizacion de datos, datos de documento de dos huespedes, motivo de un principal, pedidos en borrador (la llegada real exige pedido confirmado).
+- No se transmitio SIRE ni TRA.
