@@ -46,3 +46,12 @@ Nota: la extensión del navegador corta llamadas largas; comprobar el estado ant
 - Pendiente: recibir el formulario y comprobar que no duplique las fichas 45/46; habitaciones sin asignar; sin SIRE/TRA ni llegada registrada.
 - Reversión adicional: invitación 67 -> `x_ath_state='invitado'`, `deadline='2026-12-31 04:59:00'`. Las fichas no se borran; marcarlas `rechazado` si sobran.
 - Limitación: el instrumento de tecleo de la extensión pierde caracteres en Smoobu; fijar el valor del campo y verificarlo antes de enviar.
+
+## Cruce con WhatsApp (29/12 ~15:18)
+
+- Fuentes cruzadas: chat de WhatsApp del titular, check-in de Smoobu y Odoo. En Booking no se revisó de nuevo; la entrega del mensaje de las 09:43 la verificó ChatGPT.
+- 4 de 4 huespedes con ficha en borrador, ninguna validada y sin duplicados por numero de documento.
+- 2 de 4 con datos completos; a los otros 2 les falta ciudad de residencia (y a uno el tipo de documento; al principal de su pedido, el motivo).
+- Enviado un unico WhatsApp pidiendo solo esos datos. No reenviar.
+- Pendiente para las 4: autorizacion de datos, habitacion, llegada y salida reales.
+- No se transmitio SIRE ni TRA.
