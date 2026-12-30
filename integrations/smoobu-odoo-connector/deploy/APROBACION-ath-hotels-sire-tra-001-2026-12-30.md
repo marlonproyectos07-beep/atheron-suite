@@ -25,7 +25,7 @@ Sin datos personales ni secretos. SHA de código probado: `16b0c10bfe186a2e855dd
 | `sa_invite` | 6912ed870847 | 09e16303d430 |
 | `sa_invite_auto` | b682e6aabff3 | a3f8f5a3eefa |
 | `sa_map` | eca8b5a316a4 | c5cce10abf01 |
-| 3 acciones "Anotar solicitud enviada por WhatsApp / Booking / correo" | no existen | 1d59564e2e7a / 2586a408f8cc / 9743bf78797d |
+| 3 acciones "Anotar solicitud enviada por WhatsApp / Booking / correo" | no existen | nuevas, con bloqueo de fila |
 | `survey.user_input` | — | campos `x_ath_requested_at`, `x_ath_requested_via` |
 | Vista `view_invite_list` | — | dos columnas opcionales |
 
@@ -40,9 +40,12 @@ de movimiento (misma regla que la llegada); cancelado nunca; guarda una huella S
 3. **Orden:** campos, código, acciones nuevas, vista.
 4. **Parar** si: hay deriva, falla cualquier escritura o una huella "Después" no coincide. En ese caso, revertir.
 5. **Verificar:** `planReserva` sin cambios; huellas "Después"; número de enlaces y fichas igual que antes.
-6. **Reversión:** `revertReserva(odoo, respaldo)` restaura código y vista y retira las 3 acciones; los 2 campos quedan.
+   Huellas nuevas de las acciones de solicitud: se recalculan del SHA aprobado antes de instalar.
+6. **Anotar lo ya pedido al piloto** (si no, Odoo permitiría pedirlo otra vez): en el enlace 106,
+   `x_ath_requested_at = 2026-12-29 14:43:00` (UTC; 09:43 Bogotá) y `x_ath_requested_via = booking`.
+7. **Reversión:** `revertReserva(odoo, respaldo)` restaura código y vista y retira las 3 acciones; los 2 campos quedan.
 
-No se ensayó en una copia de Odoo (no se creó otra). El ensayo es local: Python real de las acciones sobre un ORM
+No se ensayó en una copia de Odoo: las del 27/12 ya no existen y crear otra requiere autorización. El ensayo es local: Python real de las acciones sobre un ORM
 mínimo, y instalación/reversión sobre un Odoo falso. Riesgo: una diferencia de `safe_eval` solo se vería al ejecutar;
 la preparación automática del enlace atrapa sus errores y no bloquea la reserva.
 
@@ -64,15 +67,20 @@ cancelación y no-show, aceptado/rechazado/incierto, repetición y concurrencia,
 reversión. Límites: la protección de solicitudes depende de que Recepción anote el envío; Odoo no lee WhatsApp ni
 Booking; la conciliación se alimenta a mano; los audios no se escucharon; la extensión de Booking pide sesión.
 
-## 6. Piloto (COT/2026/03998 + 04000)
+## 6. Piloto (COT/2026/03998 + 04000), leído el 30/12 ~09:40
 
-Cuatro fichas, ninguna validada; llegada acreditada como evidencia escrita, **no registrada** (exige validar); salida
-sin acreditar. No es elegible hoy. Datos para Recepción (no escribir al huésped en esta fase):
-- las 4: autorización de datos (control propio; no se infiere);
-- fichas de 03998: fecha de nacimiento, motivo declarado y habitación confirmada (ambas);
-- acompañante de 03998: además tipo de documento y nacionalidad;
-- titular de 03998: nacionalidad anotada como inferida del «cc», confirmar con documento;
-- las 4: hora o fecha real de salida.
+Cuatro fichas (sin duplicados), ninguna validada ni autorizada. Llegada con evidencia escrita, sin registrar. Sin
+evidencia de salida. Residencia y procedencia constan en las cuatro.
+
+| Ficha | Falta |
+|---|---|
+| 04000 titular (45) | autorización |
+| 04000 acompañante (46) | autorización, motivo |
+| 03998 titular (47) | autorización, nacimiento, motivo, habitación; confirmar nacionalidad (inferida del «cc») |
+| 03998 acompañante (48) | autorización, tipo de documento, nacionalidad, nacimiento, motivo, habitación |
+| Las 4 | salida real |
+
+El motivo anotado («Turismo») no tiene equivalencia oficial para TRA. No hay importe confirmado.
 
 ## 7. Pendientes externos
 

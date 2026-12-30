@@ -84,6 +84,9 @@ export const requestCode = (key, label) => PY_HERMANOS + String.raw`for ui in re
     if not order or ui.x_ath_state != 'invitado':
         raise UserError('Solo se anota sobre un enlace vigente.')
     ids = [order.id] + [s.id for s in pedidos_hermanos(order)]
+    # dos anotaciones a la vez escriben las mismas filas: Odoo repite una y esa ya ve la solicitud de la otra
+    for otro in env['survey.user_input'].search([('x_sale_order_id', 'in', ids)]):
+        otro.write({'x_ath_lock': (otro.x_ath_lock or 0) + 1})
     previo = env['survey.user_input'].search([('x_sale_order_id', 'in', ids), ('x_ath_requested_at', '!=', False)], limit=1)
     if previo:
         raise UserError('Ya se pidió el registro a esta reserva por %s el %s (UTC). No vuelva a pedirlo.' % (previo.x_ath_requested_via, previo.x_ath_requested_at))

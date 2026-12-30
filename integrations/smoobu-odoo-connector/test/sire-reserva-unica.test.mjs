@@ -96,7 +96,7 @@ for step in spec['steps']:
     except ValueError as e:
         errors.append(str(e))
 print(json.dumps({'uis': [[u.x_sale_order_id.id, u.x_ath_state, u.x_ath_requested_via or None] for u in uis],
-    'lines': [[g.x_sale_order_id.id, g.x_identity_number, bool(g.x_consent)] for g in guests], 'errors': errors, 'notes': len(notes)}))`;
+    'lines': [[g.x_sale_order_id.id, g.x_identity_number, bool(g.x_consent)] for g in guests], 'errors': errors, 'notes': len(notes), 'locks': [u.x_ath_lock or 0 for u in uis]}))`;
 const py = (spec) => JSON.parse(execFileSync('python3', ['-c', HARNESS], { input: JSON.stringify({ keys: [], ...spec }), encoding: 'utf8' }));
 const ORDER = (id, ref = 'Booking 1234567890', extra = {}) => ({ id, name: `P${id}`, state: 'draft', client_order_ref: `Smoobu ${id} / ${ref}`, x_pms_reference: `SMOOBU-${id} / ${ref}`, ...extra });
 const auto = patchInviteAuto(code('sa_invite_auto'));
@@ -131,6 +131,7 @@ test('una solicitud por reserva: anotada por WhatsApp bloquea Booking y el otro 
   assert.deepEqual(r.uis.map((u) => u[2]), ['whatsapp', null]);
   assert.equal(r.errors.length, 2);
   assert.match(r.errors[1], /por whatsapp/);
+  assert.ok(r.locks.every((n) => n > 0), 'cada anotacion bloquea los enlaces de toda la reserva');
 });
 
 test('formulario de una habitacion con las 4 personas: completa las de la otra, sin duplicar', () => {
