@@ -1,6 +1,6 @@
 # ATH-HOTELS-SIRE-TRA-001 · Paquete para aprobación (30/12/2026)
 
-Sin datos personales ni secretos. SHA de código probado: `16b0c10bfe186a2e855ddcdd4c51c97839e52a59` (PR #160).
+Sin datos personales ni secretos. SHA de código probado: `e0a1685c9e0d77c0cd945e3e0e2ecb3beb1af61f` (PR #160).
 590 pruebas locales con datos ficticios. **Nada de este paquete está instalado ni activado.**
 
 ## 1. Base real (producción leída el 30/12; huella = SHA-256, 12 caracteres)
@@ -25,7 +25,7 @@ Sin datos personales ni secretos. SHA de código probado: `16b0c10bfe186a2e855dd
 | `sa_invite` | 6912ed870847 | 09e16303d430 |
 | `sa_invite_auto` | b682e6aabff3 | a3f8f5a3eefa |
 | `sa_map` | eca8b5a316a4 | c5cce10abf01 |
-| 3 acciones "Anotar solicitud enviada por WhatsApp / Booking / correo" | no existen | nuevas, con bloqueo de fila |
+| 3 acciones "Anotar solicitud enviada por WhatsApp / Booking / correo" | no existen | dde2ac99b1ae / f26bba2ba761 / 98b2d97e10c8 (con bloqueo de fila) |
 | `survey.user_input` | — | campos `x_ath_requested_at`, `x_ath_requested_via` |
 | Vista `view_invite_list` | — | dos columnas opcionales |
 
@@ -40,10 +40,9 @@ de movimiento (misma regla que la llegada); cancelado nunca; guarda una huella S
 3. **Orden:** campos, código, acciones nuevas, vista.
 4. **Parar** si: hay deriva, falla cualquier escritura o una huella "Después" no coincide. En ese caso, revertir.
 5. **Verificar:** `planReserva` sin cambios; huellas "Después"; número de enlaces y fichas igual que antes.
-   Huellas nuevas de las acciones de solicitud: se recalculan del SHA aprobado antes de instalar.
 6. **Anotar lo ya pedido al piloto** (si no, Odoo permitiría pedirlo otra vez): en el enlace 106,
    `x_ath_requested_at = 2026-12-29 14:43:00` (UTC; 09:43 Bogotá) y `x_ath_requested_via = booking`.
-7. **Reversión:** `revertReserva(odoo, respaldo)` restaura código y vista y retira las 3 acciones; los 2 campos quedan.
+7. **Reversión:** `revertReserva(odoo, respaldo)` restaura código y vista y retira las 3 acciones y el respaldo usado (sirve también con el respaldo leído del parámetro); los 2 campos quedan.
 
 No se ensayó en una copia de Odoo: las del 27/12 ya no existen y crear otra requiere autorización. El ensayo es local: Python real de las acciones sobre un ORM
 mínimo, y instalación/reversión sobre un Odoo falso. Riesgo: una diferencia de `safe_eval` solo se vería al ejecutar;
