@@ -16,7 +16,7 @@ Sin datos personales ni secretos. SHA de código probado: `e0a1685c9e0d77c0cd945
 | Establecimiento | configuración | sí | modo `api`, verificada, "Casa" | registro en Odoo | — |
 | Emisor TRA | repo (GitHub Actions) | en `main` | **no** | ejecuciones programadas omitidas | requisitos del primer envío |
 | Envío SIRE | exportador TXT | sí | manual | 4 registros de cargas externas | no hay canal automático verificado |
-| Una reserva = un registro | **nuevo** | **no** | no | pruebas locales | aprobación B |
+| Una reserva = un registro | **nuevo** | **no** | no | pruebas locales | aprobación A |
 
 ## 2. Delta frente a producción
 
