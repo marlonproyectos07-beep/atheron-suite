@@ -6,7 +6,7 @@ Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath
 ## Corte vigente: 30/12/2026
 - Paquete de aprobacion: `APROBACION-ath-hotels-sire-tra-001-2026-12-30.md` (matriz, delta, instalacion, reversion,
   primera transmision, pendientes). Guia de celular: `GUIA-RECEPCION-CELULAR.md`.
-- PR #160, codigo probado `e0a1685` (590 pruebas). Nada nuevo instalado ni activado. TRA apagado.
+- PR #160, codigo probado `55ba774` (591 pruebas). Nada nuevo instalado ni activado. TRA apagado.
 - Siguiente: decision de gerencia sobre fusionar e instalar; luego verificar huellas en produccion.
 - Lo que sigue abajo es el corte del 26/12, solo como historico.
 

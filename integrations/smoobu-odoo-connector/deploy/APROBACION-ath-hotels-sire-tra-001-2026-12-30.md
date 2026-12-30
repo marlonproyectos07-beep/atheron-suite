@@ -1,64 +1,117 @@
-# ATH-HOTELS-SIRE-TRA-001 · Paquete para aprobación (30/12/2026)
+# ATH-HOTELS-SIRE-TRA-001 · Propuesta para aprobación (30/12/2026, corregida)
 
-Sin datos personales ni secretos. SHA de código probado: `e0a1685c9e0d77c0cd945e3e0e2ecb3beb1af61f` (PR #160).
-590 pruebas locales con datos ficticios. **Nada de este paquete está instalado ni activado.**
+Sin datos personales ni secretos. PR #160. **SHA de código probado: `55ba774575616824ff4dec3b012fd261303785c1`** (591 pruebas, también sobre el resultado
+de fusionar con `main`). **Nada está instalado ni activado.** La aprobación debe nombrar ese SHA.
 
-## 1. Base real (producción leída el 30/12; huella = SHA-256, 12 caracteres)
+## 1. Verificación TRA del establecimiento: el estado dice más de lo que hay
 
-| Función | Código | Instalada | Activa | Evidencia | Pendiente |
-|---|---|---|---|---|---|
-| 17 acciones SIRE/TRA | repo + deltas | sí | sí | las 17 huellas coinciden | — |
-| Llegada en borrador con evidencia (#143) | delta movimiento-borrador | sí | sí | `sa_arrive` 2306c221cfa9 | — |
-| Excepción de consentimiento por base legal (#143) | rama aparte | **no** | no | `sa_validate` sin cambios | decisión legal |
-| Formulario único (#160) | lab + instalador | sí | solo piloto | `sa_map` eca8b5a316a4 | asignación general no activada |
-| Automatizaciones 210-214 y 216 | manifiesto | sí | sí | registros activos | — |
-| Alertas SIRE (163) y TRA (164) | deltas | sí | sí | 0 fallos hoy; 42 avisos, 0 repetidos | — |
-| Establecimiento | configuración | sí | modo `api`, verificada, "Casa" | registro en Odoo | — |
-| Emisor TRA | repo (GitHub Actions) | en `main` | **no** | ejecuciones programadas omitidas | requisitos del primer envío |
-| Envío SIRE | exportador TXT | sí | manual | 4 registros de cargas externas | no hay canal automático verificado |
-| Una reserva = un registro | **nuevo** | **no** | no | pruebas locales | aprobación A |
+| Qué | Dato |
+|---|---|
+| Valor actual | `x_establishment` 1: `x_tra_config_verified = true`, acomodación `Casa`, modo `api` |
+| Cuándo y quién | 25/12 ~22:47 Bogotá, usuario de Marlon (sesión de trabajo); documentado en el commit `6657f1d` (PR #154) |
+| Fuente | Certificado RNT 235267 (expedido 18/03/2026, vence 31/03/2027): «Viviendas turísticas - Casa turística» |
+| Sí respalda | Que el tipo inscrito es casa turística (manual Grupo 2, 4.11, para quien toma toda la casa) |
+| No respalda | Qué enviar al alquilar **por habitación**; no hubo confirmación de MinCIT ni un envío aceptado |
 
-## 2. Delta frente a producción
+El campo se llama «TRA: configuración verificada **con MinCIT**». Con ese alcance, no hay respaldo.
+**Corrección preparada (sin aplicar):** `x_tra_config_verified`: `true` → `false`. Efecto: el emisor añade el bloqueo
+`CONFIG_ESTABLECIMIENTO_NO_VERIFICADA` a todo envío real; no cambia fichas, avisos ni SIRE. Reversión: volver a `true`.
 
+## 2. Código que entra con la fusión
+
+| Archivo | Qué es | ¿Se ejecuta solo? |
+|---|---|---|
+| `src/sire-tra/tra-emitter.mjs` (modificado) | emisor TRA | solo vía `tra-emitter.yml`, omitido mientras `TRA_EMITTER_ENABLED` no sea `yes` (50 de 50 últimas ejecuciones omitidas) |
+| `src/sire-tra/delta-reserva-unica-2026-12-30.mjs` | instalador/reversión de B | no |
+| `src/sire-tra/conciliacion.mjs` | conciliación a mano | no |
+| `deploy/registro-unico-prod.cjs` | instalador del formulario (usado el 28/12) | no |
+| `lab/registro-unico/aplicar-lab.cjs`, `formulario-unico.cjs`, `entrega-enlace.mjs`, `correccion-texto-blanco.xml` | laboratorio | no |
+| 5 archivos `test/*.test.mjs` | pruebas | con `npm test` |
+| `deploy/respaldo*`, `*.md` | datos y documentos | no |
+
+- Emisor: acepta un pedido en borrador solo si todas las fichas tienen evidencia de movimiento; cancelado nunca; guarda
+  una huella SHA-256 de lo enviado.
+- `e0a1685..b2aaa24` cambió solo dos `.md`. Después, el punto de respaldo exigió cambiar código: `e0a1685..55ba774`
+  toca la reversión del instalador (conserva el respaldo), sus pruebas y añade la copia de producción. El SHA vigente es
+  `55ba774`; lo posterior son solo documentos.
+- Ningún flujo de GitHub de `main` corre con un push. Vercel puede volver a publicar el sitio; la fusión solo toca
+  `integrations/`. La vista previa `atheron-mobile-mcp-preview` falla también en `main` (anterior a esta PR).
+
+## 3. Respaldo independiente
+
+- `deploy/respaldo/reserva-unica-2026-12-30/`: las 3 acciones y la vista, **idénticas byte a byte a atheron1** (SHA-256
+  completo comprobado el 30/12; `manifest.json` trae ids y huellas). Hay además un .zip entregado a Marlon.
+- El instalador guarda otra copia en `ath.respaldo.reserva_unica_2026_12_30`. Al revertir ya **no se borra**: se renombra
+  a `...revertido.<marca>`.
+- Antes de instalar se vuelve a comparar; si algo difiere, no se instala.
+
+## 4. Aprobaciones separadas
+
+### A. Fusión de código
+Fusionar #160 en `main` en el SHA de la punta revisada. Efecto: el código queda en `main`; no toca Odoo ni activa nada.
+Comprobación: punta fusionada = la aprobada, pruebas en `main`, emisor sigue omitido. Reversión: revertir el commit de fusión.
+
+### B. Instalación en atheron1
 | Objeto | Antes | Después |
 |---|---|---|
-| `sa_invite` | 6912ed870847 | 09e16303d430 |
-| `sa_invite_auto` | b682e6aabff3 | a3f8f5a3eefa |
-| `sa_map` | eca8b5a316a4 | c5cce10abf01 |
-| 3 acciones "Anotar solicitud enviada por WhatsApp / Booking / correo" | no existen | dde2ac99b1ae / f26bba2ba761 / 98b2d97e10c8 (con bloqueo de fila) |
-| `survey.user_input` | — | campos `x_ath_requested_at`, `x_ath_requested_via` |
-| Vista `view_invite_list` | — | dos columnas opcionales |
+| `sa_invite` (2018) | 6912ed870847 | 09e16303d430 |
+| `sa_invite_auto` (2019) | b682e6aabff3 | a3f8f5a3eefa |
+| `sa_map` (2021) | eca8b5a316a4 | c5cce10abf01 |
+| vista `view_invite_list` (6869) | d2b505aa4591 | 1261da964c2e |
+| acciones «Anotar solicitud enviada» WhatsApp / Booking / correo | no existen | dde2ac99b1ae / f26bba2ba761 / 98b2d97e10c8 |
+| `survey.user_input` | — | `x_ath_requested_at`, `x_ath_requested_via` |
 
-Emisor (entra con la fusión, sigue apagado): acepta un pedido en borrador **solo** si todas las fichas tienen evidencia
-de movimiento (misma regla que la llegada); cancelado nunca; guarda una huella SHA-256 del contenido enviado.
+**Efectos inmediatos sobre invitaciones**
+- Las existentes, sus enlaces y las fichas no cambian al instalar. El enlace 106 sigue vigente hasta el 30/12 23:59.
+- «Generar enlace» se rechaza en un pedido cuya reserva ya tiene enlace en otro pedido (p. ej. 04000).
+- En reservas nuevas de varias habitaciones hay un solo enlace; los otros pedidos quedan en la lista con «Misma reserva que…».
+- Un formulario enviado completa las fichas de los pedidos hermanos en vez de duplicarlas.
+- Si se cancela el pedido que tiene el enlace, el hermano lo recibe cuando cambie o con «Generar enlace».
 
-## 3. Instalación (delta `src/sire-tra/delta-reserva-unica-2026-12-30.mjs`)
+**Comprobación sin efectos (solo lectura):** huellas «Después»; campos y 3 acciones presentes; `planReserva` sin cambios ni
+bloqueos; mismo número de enlaces y fichas; la copia en el parámetro existe. Odoo valida la sintaxis y las operaciones
+permitidas de `safe_eval` al guardar cada acción: si fallan, no guarda.
 
-1. **Deriva:** `planReserva` (solo lectura). Exigir `blocked: []` y las huellas "Antes".
-2. **Respaldo:** `applyReserva` guarda el código y la vista previos en el parámetro de Odoo
-   `ath.respaldo.reserva_unica_2026_12_30` antes de escribir.
-3. **Orden:** campos, código, acciones nuevas, vista.
-4. **Parar** si: hay deriva, falla cualquier escritura o una huella "Después" no coincide. En ese caso, revertir.
-5. **Verificar:** `planReserva` sin cambios; huellas "Después"; número de enlaces y fichas igual que antes.
-6. **Anotar lo ya pedido al piloto** (si no, Odoo permitiría pedirlo otra vez): en el enlace 106,
-   `x_ath_requested_at = 2026-12-29 14:43:00` (UTC; 09:43 Bogotá) y `x_ath_requested_via = booking`.
-7. **Reversión:** `revertReserva(odoo, respaldo)` restaura código y vista y retira las 3 acciones y el respaldo usado (sirve también con el respaldo leído del parámetro); los 2 campos quedan.
+**Ejecución controlada (incluida en B; debe terminar en error y Odoo deshace la transacción):**
+1. «Anotar por WhatsApp» sobre el enlace revocado 65 → «Solo se anota sobre un enlace vigente». Prueba que la acción
+   corre en `safe_eval`. No escribe.
+2. «Generar enlace» sobre 04000 → «la misma reserva ya tiene enlace en COT/2026/03998». Ambos pedidos tienen la misma
+   referencia Booking (comprobado). Si no rechazara, crearía un enlace (sin enviarlo): se revoca y se revierte B.
 
-No se ensayó en una copia de Odoo: las del 27/12 ya no existen y crear otra requiere autorización. El ensayo es local: Python real de las acciones sobre un ORM
-mínimo, y instalación/reversión sobre un Odoo falso. Riesgo: una diferencia de `safe_eval` solo se vería al ejecutar;
-la preparación automática del enlace atrapa sus errores y no bloquea la reserva.
+**No verificable sin escribir:** la anotación exitosa (se verá en la próxima solicitud real), el formulario entre
+pedidos (en el próximo envío real), el enlace automático de una reserva nueva y dos clics simultáneos. No se crearán
+datos ficticios.
 
-**Activaciones (separadas de instalar):** las 3 acciones y la regla de un solo enlace rigen al instalarse. Instalar no
-asigna el formulario a nadie, no envía mensajes y no enciende TRA.
+**Reversión:** `revertReserva` con la copia del parámetro o con la del repositorio: restaura 3 acciones y vista y retira
+las 3 nuevas; los 2 campos quedan. Fichas completadas por un formulario mientras tanto no se deshacen.
 
-## 4. Primera transmisión TRA supervisada (no autorizada todavía)
+### C. Anotación histórica en el enlace 106 (requiere B)
+| Campo | Actual | Propuesto | Fuente |
+|---|---|---|---|
+| `x_ath_requested_at` | (no existe / vacío) | `2026-12-29 14:43:00` UTC (09:43 Bogotá) | solicitud entregada por Booking |
+| `x_ath_requested_via` | (no existe / vacío) | `booking` | la misma |
 
-Condiciones: una estancia con todas las fichas validadas, llegada y salida reales, importe sin impuestos confirmado con
-evidencia, motivo con equivalencia oficial (hoy solo «Trabajo») y puertas abiertas.
-Pasos: ejecución manual con `order_id` **sin** `send` → revisar → una ejecución con `send` → confirmar en
-«Mis Huéspedes» → guardar código. Si queda incierto, no reenviar. No existe ambiente de pruebas oficial.
+Hubo además solicitudes el 28/12 (Booking) y el 29/12 15:18 (WhatsApp); el campo guarda una y basta para bloquear.
+Comprobación: leer los dos campos; luego «Anotar por WhatsApp» sobre 106 → «Ya se pidió el registro…», sin escribir
+nada. Si aceptara, se restauran los dos campos (la nota interna quedaría en el pedido). Reversión: vaciar ambos.
 
-## 5. Pruebas y límites
+### D. Fuera de esta aprobación
+Primera transmisión TRA y envío programado. Requisitos: fichas validadas y autorizadas, llegada y salida reales, importe
+sin impuestos con evidencia, motivo con equivalencia (hoy solo «Trabajo») y acomodación resuelta. Ejecución manual con
+`order_id` sin `send`, revisar, una sola con `send`, confirmar en «Mis Huéspedes». No se reenvía un resultado incierto.
+
+## 5. Anotar solicitudes es un control asistido
+
+Odoo **no lee WhatsApp ni Booking**, y el botón no envía ni impide enviar. Solo recuerda lo que Recepción anota.
+Si se omite: no queda rastro, el botón aceptará después como si fuera la primera vez y el mismo enlace se puede copiar y
+reenviar. Lo único que sigue protegido es que no se genera un segundo enlace para la reserva. Ejemplo real: el piloto
+recibió tres solicitudes y Odoo no tiene ninguna anotada. Una anotación equivocada solo la corrige un administrador.
+
+## 6. Instalación
+`planReserva` → comparar huellas → `applyReserva` (respaldo, campos, código, acciones, vista). Ante deriva, fallo o huella
+distinta: parar y revertir. No se ensayó en copia de Odoo (las del 27/12 ya no existen y crear otra requiere autorización).
+
+## 7. Pruebas y límites
 
 Cubierto: reserva nueva/modificada, dos habitaciones sin duplicar, solicitud única entre canales, conciliación
 (recibido / comprobado / contradictorio / faltante / canal no revisado), incompletos, llegada y salida, extranjeros,
@@ -66,7 +119,7 @@ cancelación y no-show, aceptado/rechazado/incierto, repetición y concurrencia,
 reversión. Límites: la protección de solicitudes depende de que Recepción anote el envío; Odoo no lee WhatsApp ni
 Booking; la conciliación se alimenta a mano; los audios no se escucharon; la extensión de Booking pide sesión.
 
-## 6. Piloto (COT/2026/03998 + 04000), leído el 30/12 ~09:40
+## 8. Piloto (COT/2026/03998 + 04000), leído el 30/12 ~09:40
 
 Cuatro fichas (sin duplicados), ninguna validada ni autorizada. Llegada con evidencia escrita, sin registrar. Sin
 evidencia de salida. Residencia y procedencia constan en las cuatro.
@@ -81,7 +134,7 @@ evidencia de salida. Residencia y procedencia constan en las cuatro.
 
 El motivo anotado («Turismo») no tiene equivalencia oficial para TRA. No hay importe confirmado.
 
-## 7. Pendientes externos
+## 9. Pendientes externos
 
 **MinCIT** (sin respuesta al correo del 25/12). Borrador, sin enviar:
 > Asunto: Reiteración – valores exactos de motivo y tipo de acomodación (API TRA, RNT 235267)
