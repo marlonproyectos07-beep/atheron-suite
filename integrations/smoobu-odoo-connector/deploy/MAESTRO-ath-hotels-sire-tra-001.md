@@ -3,6 +3,15 @@
 Corte: 26/12/2026, manana (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
+## Corte vigente: 30/12/2026
+- Paquete de aprobacion: `APROBACION-ath-hotels-sire-tra-001-2026-12-30.md` (matriz, delta, instalacion, reversion,
+  primera transmision, pendientes). Guia de celular: `GUIA-RECEPCION-CELULAR.md`.
+- PR #160, codigo probado `16b0c10` (590 pruebas). Nada nuevo instalado ni activado. TRA apagado.
+- Siguiente: decision de gerencia sobre fusionar e instalar; luego verificar huellas en produccion.
+- Lo que sigue abajo es el corte del 26/12, solo como historico.
+
+---
+
 ## Siguiente tarea ejecutable
 1. Gerencia: concepto de los 110.000 (noche 18-19 y 45.000 sin identificar; hubo acompanante?).
 2. Gerencia decide la propuesta del 22377 (abajo). No ejecutada.
