@@ -8,8 +8,8 @@ grupos:
   nota: Casa completa para hasta 22 huéspedes, bajo confirmacion de disponibilidad.
 orden: 1
 insignia: '01'
-titulo: Hotel Atheron Suite | Hospedaje a 16 min de la Catedral de Sal
-descripcion: Hospedaje en Zipaquirá a 1,4 km de la Catedral de Sal. Wifi, Netflix, cocina compartida y baño privado en tres de sus cinco unidades. Consulta disponibilidad por WhatsApp.
+titulo: Hotel en Zipaquirá a 16 min de la Catedral de Sal | Atheron Suite
+descripcion: Hotel en Zipaquirá a 1,4 km de la Catedral de Sal. Suite con Alexa, wifi, Netflix y cocina compartida. Consulta precios y disponibilidad por WhatsApp.
 ogTitulo: Hotel Atheron Suite | Zipaquirá, Cundinamarca
 ogDescripcion: Hospedaje en Zipaquirá a 16 minutos a pie de la Catedral de Sal. Wifi, Netflix y cocina compartida.
 avisoBorrador: ''
@@ -121,7 +121,7 @@ habitaciones:
       - huespedes: 1
         precio: $ 50.000
       - huespedes: 2
-        precio: $ 80.000
+        precio: $ 85.000
     descripcion: >-
       Habitación para dos en el segundo piso, con cama doble de 1,40 m,
       TV con Netflix, Wi-Fi y ventana al exterior. El baño se comparte
@@ -157,7 +157,7 @@ habitaciones:
       - huespedes: 1
         precio: $ 50.000
       - huespedes: 2
-        precio: $ 80.000
+        precio: $ 85.000
       - huespedes: 3
         precio: $ 110.000
       - huespedes: 4
