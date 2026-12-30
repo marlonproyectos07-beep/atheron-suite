@@ -162,20 +162,27 @@ test('instalacion y reversion sobre un Odoo falso: vuelve al codigo y vista prev
       if (model === 'ir.actions.server') return [{ id: domain[0][2], code: actions[domain[0][2]] }];
       if (model === 'ir.model') return [{ id: 99 }];
       if (model === 'ir.model.fields') return [];
+      if (model === 'ir.config_parameter') return db.param ? [{ id: 500 }] : [];
       return [{ id: 7, arch_db: db.view }];
     },
-    async create(model, v) { if (model === 'ir.model.data') { db.data[v.name] = v.res_id; return 0; } db.next += 1; if (model === 'ir.actions.server') actions[db.next] = v.code; return db.next; },
+    async create(model, v) { if (model === 'ir.config_parameter') { assert.ok(!db.param, 'clave unica'); db.param = v.value; return 500; } if (model === 'ir.model.data') { db.data[v.name] = v.res_id; return 0; } db.next += 1; if (model === 'ir.actions.server') actions[db.next] = v.code; return db.next; },
     async write(model, [id], v) { if (model === 'ir.ui.view') db.view = v.arch_db; else actions[id] = v.code; },
-    async unlink(model, ids) { for (const id of ids) delete actions[id]; },
+    async unlink(model, ids) {
+      if (model === 'ir.config_parameter') { db.param = null; return; }
+      for (const id of ids) { delete actions[id]; for (const k of Object.keys(db.data)) if (db.data[k] === id) delete db.data[k]; }
+    },
   };
   const plan = await planReserva(odoo);
   assert.deepEqual(plan.blocked, []);
-  const { backup } = await applyReserva(odoo, plan);
+  await applyReserva(odoo, plan);
+  const backup = JSON.parse(db.param); // como se recuperaria desde Odoo
   assert.ok(db.view.includes('x_ath_requested_at'));
   assert.equal(Object.keys(actions).length, 6);
   await revertReserva(odoo, backup);
   assert.equal(db.view, arch);
   assert.deepEqual(Object.values(actions), [code('sa_invite'), code('sa_invite_auto'), code('sa_map')]);
+  await applyReserva(odoo, await planReserva(odoo)); // se puede volver a instalar
+  assert.equal(Object.keys(actions).length, 6);
 });
 
 test('conciliacion: canal sin revisar o solicitud previa impiden pedir; contradicciones visibles', () => {

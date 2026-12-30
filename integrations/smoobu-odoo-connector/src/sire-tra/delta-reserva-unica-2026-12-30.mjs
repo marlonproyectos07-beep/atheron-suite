@@ -148,7 +148,13 @@ export async function applyReserva(odoo, plan) {
 export async function revertReserva(odoo, backup) {
   if (!backup || backup.delta !== RES_ID) throw new Error('BACKUP_REQUIRED');
   if (backup.view) await odoo.write('ir.ui.view', [backup.view.id], { arch_db: backup.view.arch });
-  if (backup.created?.length) await odoo.unlink('ir.actions.server', backup.created);
+  // el respaldo guardado en Odoo no trae los ids creados (y una instalacion a medias no los devuelve)
+  const created = [];
+  for (const [key] of CHANNELS) { const id = await xid(odoo, `sa_requested_${key}`); if (id) created.push(id); }
+  if (created.length) await odoo.unlink('ir.actions.server', created);
   for (const a of backup.actions) await odoo.write('ir.actions.server', [a.id], { code: a.code });
+  // ya restaurado: se retira el respaldo para poder instalar de nuevo (la clave es unica)
+  const param = await odoo.searchRead('ir.config_parameter', [['key', '=', BACKUP_KEY]], ['id']);
+  if (param.length) await odoo.unlink('ir.config_parameter', param.map((p) => p.id));
   return { id: RES_ID, reverted: true };
 }
