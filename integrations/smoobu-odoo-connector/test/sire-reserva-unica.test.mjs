@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { SERVER_ACTIONS } from '../src/sire-tra/manifest.mjs';
-import { applyReserva, patchInvite, patchInviteAuto, patchMap, planReserva, requestCode, revertReserva } from '../src/sire-tra/delta-reserva-unica-2026-12-30.mjs';
+import { applyReserva, patchArch, patchInvite, patchInviteAuto, patchMap, planReserva, requestCode, revertReserva } from '../src/sire-tra/delta-reserva-unica-2026-12-30.mjs';
 import { reconcile } from '../src/sire-tra/conciliacion.mjs';
 import { checkStay } from '../src/sire-tra/tra-emitter.mjs';
 
@@ -166,9 +166,9 @@ test('instalacion y reversion sobre un Odoo falso: vuelve al codigo y vista prev
       return [{ id: 7, arch_db: db.view }];
     },
     async create(model, v) { if (model === 'ir.config_parameter') { assert.ok(!db.param, 'clave unica'); db.param = v.value; return 500; } if (model === 'ir.model.data') { db.data[v.name] = v.res_id; return 0; } db.next += 1; if (model === 'ir.actions.server') actions[db.next] = v.code; return db.next; },
-    async write(model, [id], v) { if (model === 'ir.ui.view') db.view = v.arch_db; else actions[id] = v.code; },
+    async write(model, [id], v) { if (model === 'ir.config_parameter') { db.saved = db.param; db.savedKey = v.key; db.param = null; return; } if (model === 'ir.ui.view') db.view = v.arch_db; else actions[id] = v.code; },
     async unlink(model, ids) {
-      if (model === 'ir.config_parameter') { db.param = null; return; }
+      assert.notEqual(model, 'ir.config_parameter', 'el respaldo no se borra');
       for (const id of ids) { delete actions[id]; for (const k of Object.keys(db.data)) if (db.data[k] === id) delete db.data[k]; }
     },
   };
@@ -181,6 +181,8 @@ test('instalacion y reversion sobre un Odoo falso: vuelve al codigo y vista prev
   await revertReserva(odoo, backup);
   assert.equal(db.view, arch);
   assert.deepEqual(Object.values(actions), [code('sa_invite'), code('sa_invite_auto'), code('sa_map')]);
+  assert.match(db.savedKey, /\.revertido\.\d+$/);
+  assert.deepEqual(JSON.parse(db.saved), backup);
   await applyReserva(odoo, await planReserva(odoo)); // se puede volver a instalar
   assert.equal(Object.keys(actions).length, 6);
 });
@@ -213,4 +215,14 @@ test('parche sobre el procesamiento vivo (formulario unico instalado): anclas pr
   const require = createRequire(import.meta.url);
   const vivo = require('../lab/registro-unico/formulario-unico.cjs').parchearProceso(require('../lab/registro-unico/aplicar-lab.cjs').unirSegundoNombre(code('sa_map')));
   assert.ok(patchMap(vivo).includes('same = find_line(hermanas, used, vals, num)'));
+});
+
+test('respaldo independiente: archivos identicos a produccion y los parches aplican sobre ellos', async () => {
+  const fs = await import('node:fs');
+  const { createHash } = await import('node:crypto');
+  const dir = new URL('../deploy/respaldo/reserva-unica-2026-12-30/', import.meta.url);
+  const man = JSON.parse(fs.readFileSync(new URL('manifest.json', dir), 'utf8'));
+  const text = Object.fromEntries(Object.entries(man.objects).map(([n, o]) => [n, fs.readFileSync(new URL(o.file, dir), 'utf8')]));
+  for (const [n, o] of Object.entries(man.objects)) assert.equal(createHash('sha256').update(text[n]).digest('hex'), o.sha256, n);
+  assert.ok(patchInvite(text.sa_invite) && patchInviteAuto(text.sa_invite_auto) && patchMap(text.sa_map) && patchArch(text.view));
 });

@@ -1,0 +1,30 @@
+{
+  "delta": "reserva-unica-2026-12-30",
+  "base": "atheron1",
+  "objects": {
+    "sa_invite": {
+      "id": 2018,
+      "file": "sa_invite.py",
+      "length": 1510,
+      "sha256": "6912ed8708479dfd145fcd760e25d1410b0a6e201f1b914cb148eb9535068fc6"
+    },
+    "sa_invite_auto": {
+      "id": 2019,
+      "file": "sa_invite_auto.py",
+      "length": 5469,
+      "sha256": "b682e6aabff3fc307e5e68b8d9d97a11c268d29e511f3cdbb13b5f1359f15257"
+    },
+    "sa_map": {
+      "id": 2021,
+      "file": "sa_map.py",
+      "length": 14263,
+      "sha256": "eca8b5a316a41f68aca80c7d673a09886b7b4cb6bed6a1d34b11c88464cc526c"
+    },
+    "view": {
+      "id": 6869,
+      "file": "view_invite_list.xml",
+      "length": 417,
+      "sha256": "d2b505aa4591a2332607f0a667980b46f8cde7e4e107f9e8e6f205a93848461b"
+    }
+  }
+}

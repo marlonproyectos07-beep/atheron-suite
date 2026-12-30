@@ -153,8 +153,8 @@ export async function revertReserva(odoo, backup) {
   for (const [key] of CHANNELS) { const id = await xid(odoo, `sa_requested_${key}`); if (id) created.push(id); }
   if (created.length) await odoo.unlink('ir.actions.server', created);
   for (const a of backup.actions) await odoo.write('ir.actions.server', [a.id], { code: a.code });
-  // ya restaurado: se retira el respaldo para poder instalar de nuevo (la clave es unica)
-  const param = await odoo.searchRead('ir.config_parameter', [['key', '=', BACKUP_KEY]], ['id']);
-  if (param.length) await odoo.unlink('ir.config_parameter', param.map((p) => p.id));
+  // el respaldo NO se borra: se renombra (la clave es unica) y queda para consulta; permite instalar de nuevo
+  const [param] = await odoo.searchRead('ir.config_parameter', [['key', '=', BACKUP_KEY]], ['id']);
+  if (param) await odoo.write('ir.config_parameter', [param.id], { key: `${BACKUP_KEY}.revertido.${Date.now()}` });
   return { id: RES_ID, reverted: true };
 }

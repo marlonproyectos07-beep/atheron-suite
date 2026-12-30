@@ -22,7 +22,8 @@ App de Odoo → menú **Registro SIRE/TRA**. Estado al 30/12/2026.
 1. **Antes de pedir datos:** mire las fichas de todos los pedidos de la reserva, WhatsApp, Booking y Smoobu. No pida lo
    que ya está.
 2. **Si falta algo:** un solo enlace por reserva. Cuando esté instalado, pulse *Anotar solicitud* **antes** de enviar:
-   si Odoo dice que ya se pidió, no envíe. Odoo no detecta mensajes que nadie anotó.
+   si Odoo dice que ya se pidió, no envíe. Odoo no detecta mensajes que nadie anotó: no lee
+   WhatsApp ni Booking, y el botón no envía ni impide enviar. Si se le olvidó anotar, anótelo apenas lo recuerde.
 3. **Fichas** (*Por validar*): habitación física, documento, nombres, nacionalidad, nacimiento, residencia,
    procedencia y motivo dicho por el huésped. **Validar datos**.
 4. **Llegada** y **salida:** solo cuando ocurran, con hora o fecha real y evidencia. Enviar claves no prueba la llegada.
