@@ -64,3 +64,12 @@ Nota: la extensión del navegador corta llamadas largas; comprobar el estado ant
 - Habitacion asignada a las dos fichas declaradas en el check-in de Smoobu.
 - Bloqueos TRA: autorizacion de datos, datos de documento de dos huespedes, motivo de un principal, pedidos en borrador (la llegada real exige pedido confirmado).
 - No se transmitio SIRE ni TRA.
+
+## Revision del 30/12 (~08:30)
+
+- Llegada acreditada el 29/12: el huesped escribio "Ya llegamos" en el chat de Booking a las 17:46. Sin salida acreditada. Sin mensajes nuevos.
+- Evidencia guardada en las 4 fichas. Llegada no registrada: las fichas siguen sin validar.
+- CORRECCION del 29/12: la accion productiva "Registrar llegada real" SI admite pedidos en borrador con evidencia escrita (parte del ajuste #143 instalada). No hace falta confirmar pedidos.
+- La excepcion de consentimiento de #143 (campo de base legal) no esta instalada, y solo aplicaba a extranjeros.
+- Bloqueo exacto: validar exige autorizacion de datos a todos; a dos huespedes les falta ademas fecha de nacimiento, nacionalidad (uno) y tipo de documento (uno), y habitacion.
+- No se transmitio SIRE ni TRA. No se escribio al huesped.
