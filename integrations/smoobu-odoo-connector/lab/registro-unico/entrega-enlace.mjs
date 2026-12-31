@@ -1,0 +1,59 @@
+// LABORATORIO: entrega del enlace unico por el chat de la reserva en Smoobu. Se niega a hablar con el Smoobu real.
+import { hmacHeaders } from '../../src/smoobu-hmac.mjs';
+
+export const textoMensaje = (url) =>
+  `¡Hola! Gracias por reservar en Atheron Hotels. Complete el registro de huéspedes (usted y sus acompañantes) una sola vez aquí: ${url}`;
+
+// Decide por reserva. `invite` = { url, estado, completo } leido de Odoo; `mensajes` = historial de Smoobu.
+export function decidir({ reserva, invite, mensajes, hoy, diasAntes = 3 }) {
+  if (reserva.cancelada || reserva.bloqueo) return 'NO_APLICA';
+  if (invite?.completo || invite?.estado === 'procesado') return 'COMPLETO';
+  if (!invite?.url || invite.estado !== 'invitado') return 'SIN_ENLACE';
+  if ((mensajes || []).some((m) => `${m.message || ''} ${m.htmlMessage || ''}`.includes(invite.url))) return 'YA_ENVIADO';
+  const dias = Math.round((Date.parse(reserva.llegada) - Date.parse(hoy)) / 864e5);
+  if (dias < 0 || dias > diasAntes) return 'FUERA_DE_VENTANA';
+  return 'ENVIAR';
+}
+
+export function clienteLab({ baseUrl, apiKey, apiSecret, fetchImpl = fetch }) {
+  const host = new URL(baseUrl).hostname;
+  if (/(^|\.)smoobu\.com$/i.test(host)) throw new Error('Laboratorio: no se permite el Smoobu real');
+  async function pedir(method, path, { query = {}, body } = {}) {
+    const cuerpo = body ? JSON.stringify(body) : '';
+    const headers = { accept: 'application/json', 'content-type': 'application/json', ...hmacHeaders({ apiKey, apiSecret, method, path, query, body: cuerpo }) };
+    const qs = new URLSearchParams(query).toString();
+    const res = await fetchImpl(`${baseUrl}${path}${qs ? `?${qs}` : ''}`, { method, headers, body: cuerpo || undefined, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`SMOOBU_HTTP_${res.status}`);
+    return res.json();
+  }
+  return {
+    async mensajes(id) {
+      const todos = [];
+      for (let page = 1; page <= 20; page += 1) {
+        const r = await pedir('GET', `/api/reservations/${Number(id)}/messages`, { query: { page: String(page) } });
+        if (!Array.isArray(r.messages)) throw new Error('SMOOBU_RESPUESTA_INVALIDA');
+        todos.push(...r.messages);
+        if (page >= (r.page_count ?? 1)) return todos;
+      }
+      throw new Error('SMOOBU_PAGINAS');
+    },
+    enviar: (id, subject, messageBody) => pedir('POST', `/api/reservations/${Number(id)}/messages/send-message-to-guest`, { body: { subject, messageBody } }),
+  };
+}
+
+// Un envio por reserva. Ante un fallo no reintenta a ciegas: queda para revisar y la siguiente pasada mira el historial.
+export async function entregar({ smoobu, reservas, invites, hoy, diasAntes }) {
+  const informe = [];
+  for (const reserva of reservas) {
+    const invite = invites[reserva.id];
+    try {
+      const mensajes = invite?.url ? await smoobu.mensajes(reserva.id) : [];
+      const decision = decidir({ reserva, invite, mensajes, hoy, diasAntes });
+      if (decision === 'ENVIAR') await smoobu.enviar(reserva.id, 'Registro de huéspedes', textoMensaje(invite.url));
+      informe.push({ id: reserva.id, resultado: decision === 'ENVIAR' ? 'ENVIADO' : decision });
+    } catch (e) {
+      informe.push({ id: reserva.id, resultado: 'REVISAR', detalle: e.message });
+    }
+  }
+  return informe;
+}

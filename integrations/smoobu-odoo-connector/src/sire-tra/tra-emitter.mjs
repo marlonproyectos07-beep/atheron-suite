@@ -16,6 +16,8 @@
  *  [PROPIA]   Decisiones tecnicas nuestras, marcadas asi en el codigo: parar al primer fallo, esperar revision
  *             humana antes de cualquier otro envio de la estancia, no redondear ni alterar valores.
  */
+import { createHash } from 'node:crypto';
+
 /** Catalogo por defecto (sin tra-catalog.json): sin ninguna equivalencia de motivo, asi que ningun principal sale. */
 export const TRA_CATALOG_UNVERIFIED = Object.freeze({
   catalogoCompleto: false,
@@ -287,9 +289,11 @@ export async function checkStay({ odoo, orderId, catalog, env = {}, today }) {
   const out = { order: orderId, ready_data: false, ready_to_send: false, pending: 0, blocks: [], cost: null, establishment: 'desconocido', lines: [], gates: [] };
   const [order] = await odoo.searchRead('sale.order', [['id', '=', orderId]], ORDER_FIELDS);
   if (!order) { out.blocks.push('PEDIDO_NO_EXISTE'); return out; }
-  if (order.state !== 'sale') out.blocks.push('PEDIDO_NO_CONFIRMADO');
-  if (['cancelled', 'no_show'].includes(order.x_reservation_status)) out.blocks.push('PEDIDO_CANCELADO_O_NO_SHOW');
-  const lines = await odoo.searchRead('x_guests_line', [['x_sale_order_id', '=', orderId]], [...LINE_FIELDS, 'x_establishment_id']);
+  if (order.state === 'cancel' || ['cancelled', 'no_show'].includes(order.x_reservation_status)) out.blocks.push('PEDIDO_CANCELADO_O_NO_SHOW');
+  const lines = await odoo.searchRead('x_guests_line', [['x_sale_order_id', '=', orderId]], [...LINE_FIELDS, 'x_establishment_id', 'x_movement_evidence']);
+  // [PROPIA] misma regla que "Registrar llegada real": un pedido sin confirmar vale solo si cada ficha acredita su movimiento
+  const proven = lines.length > 0 && lines.every((l) => String(l.x_movement_evidence || '').trim());
+  if (order.state !== 'sale' && order.state !== 'cancel' && !(['draft', 'sent'].includes(order.state) && proven)) out.blocks.push('PEDIDO_NO_CONFIRMADO');
   await attachDocCodes(odoo, lines);
   const estIds = [...new Set(lines.map((l) => (Array.isArray(l.x_establishment_id) ? l.x_establishment_id[0] : 0)).filter(Boolean))];
   let est = null;
@@ -360,7 +364,9 @@ export async function emitStay({ odoo, tra, orderId, est, catalog, mode, runRef,
   const record = async (line, cls, status, sent) => {
     try {
       // las fechas se guardan tal como se enviaron: son la referencia para detectar cambios posteriores de la estancia
-      await odoo.create('x_report_attempt', { x_name: line.x_is_main ? 'TRA principal' : 'TRA acompanante', x_guest_line_id: line.id, x_system: 'tra', x_channel: channel, x_result: cls.result, x_external_id: cls.externalId || false, x_http_status: status || 0, x_error_code: cls.code || false, x_reported_checkin: sent?.check_in || false, x_reported_checkout: sent?.check_out || false, x_run_ref: runRef, x_actor: 'emisor-tra' });
+      // huella del contenido enviado: permite comprobar despues si la ficha cambio, sin copiar datos personales
+      const sha = sent ? ` · sha256:${createHash('sha256').update(JSON.stringify(sent)).digest('hex').slice(0, 16)}` : '';
+      await odoo.create('x_report_attempt', { x_name: `${line.x_is_main ? 'TRA principal' : 'TRA acompanante'}${sha}`, x_guest_line_id: line.id, x_system: 'tra', x_channel: channel, x_result: cls.result, x_external_id: cls.externalId || false, x_http_status: status || 0, x_error_code: cls.code || false, x_reported_checkin: sent?.check_in || false, x_reported_checkout: sent?.check_out || false, x_run_ref: runRef, x_actor: 'emisor-tra' });
     } catch (e) {
       // El envio pudo haber ocurrido: la linea queda "en envio" (no se reenvia). Se deja rastro sin datos personales.
       log({ event: 'record_failed', lineId: line.id, result: cls.result, externalId: cls.externalId || null });
