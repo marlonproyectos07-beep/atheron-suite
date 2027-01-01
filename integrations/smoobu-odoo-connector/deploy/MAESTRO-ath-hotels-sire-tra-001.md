@@ -3,7 +3,7 @@
 Corte: 26/12/2026, manana (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
-## Corte vigente: 31/12/2026 ~17:50 (ejecutado con aprobacion)
+## Corte vigente: 01/01/2027 → `CIERRE-ath-hotels-sire-tra-001-2027-01-01.md`. Corte anterior: 31/12/2026 ~17:50 (ejecutado con aprobacion)
 - PR #160 fusionada: `40dbfdb` (codigo probado `55ba774`, 591 pruebas sobre el resultado). Retorno: `checkpoint/main-2026-12-31-pre-160`.
 - atheron1: delta una-reserva-un-registro INSTALADO (acciones 2018, 2019, 2021; vista 6869; botones 2051-2053; 2 campos).
   Huellas verificadas; respaldo en el repo y en el parametro `ath.respaldo.reserva_unica_2026_12_30`.

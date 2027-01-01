@@ -16,6 +16,8 @@ export function decidir({ reserva, invite, mensajes, hoy, diasAntes = 3 }) {
   // anotada pero sin el enlace en el chat: pudo salir por otro canal o fallar el envio. Lo resuelve una persona.
   if (invite.pedido) return 'PEDIDO_SIN_CONFIRMAR';
   if (!FUENTES.every((f) => invite.revisado?.includes(f))) return 'REVISAR_FUENTES';
+  // Smoobu tiene su propio registro en linea y lo envia solo: si ya salio por el chat, a esa reserva ya se le pidio.
+  if ((mensajes || []).some((m) => `${m.message || ''} ${m.htmlMessage || ''}`.includes('/online-check-in/'))) return 'PEDIDO_POR_SMOOBU';
   const dias = Math.round((Date.parse(reserva.llegada) - Date.parse(hoy)) / 864e5);
   if (dias < 0 || dias > diasAntes) return 'FUERA_DE_VENTANA';
   return 'ENVIAR';

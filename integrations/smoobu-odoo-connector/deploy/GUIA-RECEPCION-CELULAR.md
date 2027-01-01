@@ -2,6 +2,10 @@
 
 App de Odoo → menú **Registro SIRE/TRA**. Estado al 31/12/2026.
 
+
+> **01/01/2027:** Smoobu envía solo su propio registro en línea. Antes de enviar el enlace de Odoo, abra la reserva en
+> Smoobu → *Online check-in details*. Si el huésped ya lo llenó o ya recibió ese mensaje, no le pida nada otra vez.
+
 ## Qué está instalado y qué no
 | Función | Estado |
 |---|---|

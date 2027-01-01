@@ -26,7 +26,7 @@ async function simulado() {
     });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  return { srv, estado, smoobu: clienteLab({ baseUrl: `http://127.0.0.1:${srv.address().port}`, apiKey: 'clave', apiSecret: 'secreto' }) };
+  return { srv, estado, bandejaInicial: (id, message) => { (bandeja[id] ||= []).push({ message, type: 2 }); }, smoobu: clienteLab({ baseUrl: `http://127.0.0.1:${srv.address().port}`, apiKey: 'clave', apiSecret: 'secreto' }) };
 }
 
 const hoy = '2026-12-27';
@@ -74,6 +74,15 @@ test('sin fuentes revisadas o ya anotada no se envia; sin reservar no corre', as
   const [b] = await entregar({ ...base, invites: { 1: { ...inv(1), pedido: '2026-12-29' } } });
   assert.deepEqual([a.resultado, b.resultado], ['REVISAR_FUENTES', 'PEDIDO_SIN_CONFIRMAR']);
   await assert.rejects(entregar({ smoobu: s.smoobu, reservas, invites, hoy }), /RESERVA_OBLIGATORIA/);
+  assert.equal(s.estado.envios, 0);
+  s.srv.close();
+});
+
+test('si Smoobu ya envio su registro en linea, no se pide otra vez', async () => {
+  const s = await simulado();
+  s.bandejaInicial(1, 'Registro aqui: https://login.smoobu.com/es/online-check-in/check-in/ficticio');
+  const [a] = await entregar({ smoobu: s.smoobu, reservas: [reservas[0]], invites, hoy, reservar: anotador() });
+  assert.equal(a.resultado, 'PEDIDO_POR_SMOOBU');
   assert.equal(s.estado.envios, 0);
   s.srv.close();
 });
