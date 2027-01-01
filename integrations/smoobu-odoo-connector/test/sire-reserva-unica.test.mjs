@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { SERVER_ACTIONS } from '../src/sire-tra/manifest.mjs';
 import { applyReserva, patchArch, patchInvite, patchInviteAuto, patchMap, planReserva, requestCode, revertReserva } from '../src/sire-tra/delta-reserva-unica-2026-12-30.mjs';
+import { patchHermanos } from '../src/sire-tra/delta-hermanos-directos-2027-01-01.mjs';
 import { reconcile } from '../src/sire-tra/conciliacion.mjs';
 import { checkStay } from '../src/sire-tra/tra-emitter.mjs';
 
@@ -34,7 +35,7 @@ class Recs(list):
 notes = []; orders = {}; uis = []; guests = []
 for o in spec['orders']:
     d = dict(o); d['x_guest_line_ids'] = Recs(); d['x_checkin'] = d['x_checkout'] = _dt.date(2099, 1, 1)
-    d['partner_id'] = Rec({'name': 'Persona Ficticia'}); orders[o['id']] = Rec(d)
+    d['partner_id'] = Rec({'id': o.get('partner_id', o['id'] + 1000), 'name': 'Persona Ficticia'}); orders[o['id']] = Rec(d)
 def add_line(vals):
     r = Rec({'id': 100 + len(guests), 'x_doc_type_id': Nil()}); r.write(vals); guests.append(r); r.x_sale_order_id.x_guest_line_ids.append(r); return r
 def add_ui(vals):
@@ -42,7 +43,7 @@ def add_ui(vals):
 def match(rec, leaf):
     f, op, v = leaf
     got = rec.id if f == 'id' else rec.d.get(f, False)
-    if f == 'x_sale_order_id': got = got.id if got else False
+    if f in ('x_sale_order_id', 'partner_id'): got = got.id if got else False
     if op == '=': return got == v
     if op == '!=': return got != v
     if op == 'in': return got in v
@@ -57,7 +58,8 @@ class Model:
     def create(self, vals): return add_ui(vals) if self.n == 'survey.user_input' else add_line(vals)
     def search(self, domain, limit=None):
         if self.n == 'sale.order':
-            assert domain[0] == '|'
+            if domain[0] != '|':
+                return Recs([o for o in orders.values() if all(match(o, leaf) for leaf in domain)])
             return Recs([o for o in orders.values() if match(o, domain[1]) or match(o, domain[2])])
         if self.n == 'survey.user_input':
             return Recs([u for u in uis if all(match(u, leaf) for leaf in domain)])
@@ -142,6 +144,14 @@ test('formulario de una habitacion con las 4 personas: completa las de la otra, 
   const r = py({ orders: [ORDER(1), ORDER(2)], lines, uis: [{ x_sale_order_id: 1, x_ath_state: 'invitado' }], keys: Object.keys(answers), steps: [step] });
   assert.deepEqual(r.lines.map((l) => [l[0], l[1]]), [[2, '11'], [2, '22'], [1, '33'], [1, '44']]);
   assert.ok(r.lines.every((l) => l[2]), 'la autorizacion queda en las cuatro');
+});
+
+test('venta directa: mismo titular y fechas es una reserva; otro titular no', () => {
+  const directo = (id, partner) => ORDER(id, 'Directa', { x_pms_reference: `SMOOBU-${id}`, partner_id: partner });
+  const step = { on: 'orders', ids: [1, 2, 3], code: patchHermanos(auto) };
+  const r = py({ orders: [directo(1, 7), directo(2, 7), directo(3, 8)], steps: [step] });
+  assert.deepEqual(r.uis.map(([o, s]) => [o, s]), [[1, 'invitado'], [2, 'error'], [3, 'invitado']]);
+  assert.deepEqual(r.errors, []);
 });
 
 test('parches: idempotentes y sin tocar codigo desconocido', () => {

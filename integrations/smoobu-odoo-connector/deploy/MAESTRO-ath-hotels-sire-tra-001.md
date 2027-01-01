@@ -3,6 +3,17 @@
 Corte: 26/12/2026, manana (Bogota). Sin datos personales, contraseñas ni tokens. Los casos se citan por pedido de Odoo.
 Actualizar este archivo al cerrar cada bloque; el historico queda en `estado-ath-hotels-sire-tra-001.md`.
 
+## Corte vigente: 01/01/2027 → `CIERRE-ath-hotels-sire-tra-001-2027-01-01.md`. Corte anterior: 31/12/2026 ~17:50 (ejecutado con aprobacion)
+- PR #160 fusionada: `40dbfdb` (codigo probado `55ba774`, 591 pruebas sobre el resultado). Retorno: `checkpoint/main-2026-12-31-pre-160`.
+- atheron1: delta una-reserva-un-registro INSTALADO (acciones 2018, 2019, 2021; vista 6869; botones 2051-2053; 2 campos).
+  Huellas verificadas; respaldo en el repo y en el parametro `ath.respaldo.reserva_unica_2026_12_30`.
+- Enlace 106: anotada la solicitud del 29/12 09:43 por booking. Vencido, sin respuesta; no se extendio ni reenvio.
+- `x_tra_config_verified` = false; motivo en el parametro `ath.nota.x_tra_config_verified`. Emisor TRA apagado.
+- Probado en Odoo: rechazo sobre enlace no vigente y sobre solicitud repetida. NO probado: "Generar enlace" en pedido
+  hermano (omitido: 106 vencido), formulario entre pedidos, enlace automatico de reserva nueva, anotacion exitosa por
+  boton, dos clics simultaneos.
+- Pendiente: acomodacion (MinCIT), importe sin impuestos, motivo, autorizacion y salida del piloto, primer envio TRA.
+
 ## Corte vigente: 30/12/2026
 - Paquete de aprobacion: `APROBACION-ath-hotels-sire-tra-001-2026-12-30.md` (matriz, delta, instalacion, reversion,
   primera transmision, pendientes). Guia de celular: `GUIA-RECEPCION-CELULAR.md`.

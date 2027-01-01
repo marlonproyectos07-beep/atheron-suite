@@ -1,12 +1,16 @@
 # Recepción desde el celular (SIRE / TRA)
 
-App de Odoo → menú **Registro SIRE/TRA**. Estado al 30/12/2026.
+App de Odoo → menú **Registro SIRE/TRA**. Estado al 31/12/2026.
+
+
+> **01/01/2027:** Smoobu envía solo su propio registro en línea. Antes de enviar el enlace de Odoo, abra la reserva en
+> Smoobu → *Online check-in details*. Si el huésped ya lo llenó o ya recibió ese mensaje, no le pida nada otra vez.
 
 ## Qué está instalado y qué no
 | Función | Estado |
 |---|---|
 | Enlace de registro, fichas, *Validar datos*, llegada y salida, *Generar archivo SIRE*, *Marcar cargado*, *Registrar resultado de reporte*, avisos | Instalado |
-| Un solo enlace por reserva de varias habitaciones; no duplicar fichas entre ellas; *Anotar solicitud enviada* | **Pendiente de instalar**: revise a mano todos los pedidos de la reserva |
+| Un solo enlace por reserva de varias habitaciones; no duplicar fichas entre ellas; *Anotar solicitud enviada* | Instalado el 31/12; aún sin uso real: confirme en la primera reserva |
 | Envío automático a TRA | Apagado |
 | Envío automático a SIRE | No existe un canal autorizado y verificado: la carga es **manual** |
 
@@ -21,7 +25,7 @@ App de Odoo → menú **Registro SIRE/TRA**. Estado al 30/12/2026.
 ## Pasos
 1. **Antes de pedir datos:** mire las fichas de todos los pedidos de la reserva, WhatsApp, Booking y Smoobu. No pida lo
    que ya está.
-2. **Si falta algo:** un solo enlace por reserva. Cuando esté instalado, pulse *Anotar solicitud* **antes** de enviar:
+2. **Si falta algo:** un solo enlace por reserva. En *Enlaces de registro*, pulse *Acciones → Anotar solicitud enviada por…* **antes** de enviar:
    si Odoo dice que ya se pidió, no envíe. Odoo no detecta mensajes que nadie anotó: no lee
    WhatsApp ni Booking, y el botón no envía ni impide enviar. Si se le olvidó anotar, anótelo apenas lo recuerde.
 3. **Fichas** (*Por validar*): habitación física, documento, nombres, nacionalidad, nacimiento, residencia,
