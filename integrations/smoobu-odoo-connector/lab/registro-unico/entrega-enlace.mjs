@@ -4,12 +4,18 @@ import { hmacHeaders } from '../../src/smoobu-hmac.mjs';
 export const textoMensaje = (url) =>
   `¡Hola! Gracias por reservar en Atheron Hotels. Complete el registro de huéspedes (usted y sus acompañantes) una sola vez aquí: ${url}`;
 
-// Decide por reserva. `invite` = { url, estado, completo } leido de Odoo; `mensajes` = historial de Smoobu.
+export const FUENTES = ['odoo', 'smoobu', 'whatsapp', 'booking'];
+
+// Decide por reserva. `invite` = { url, estado, completo, pedido, revisado } leido de Odoo (`pedido`: ya anotada una
+// solicitud; `revisado`: fuentes que Recepcion comprobo); `mensajes` = historial de Smoobu.
 export function decidir({ reserva, invite, mensajes, hoy, diasAntes = 3 }) {
   if (reserva.cancelada || reserva.bloqueo) return 'NO_APLICA';
   if (invite?.completo || invite?.estado === 'procesado') return 'COMPLETO';
   if (!invite?.url || invite.estado !== 'invitado') return 'SIN_ENLACE';
   if ((mensajes || []).some((m) => `${m.message || ''} ${m.htmlMessage || ''}`.includes(invite.url))) return 'YA_ENVIADO';
+  // anotada pero sin el enlace en el chat: pudo salir por otro canal o fallar el envio. Lo resuelve una persona.
+  if (invite.pedido) return 'PEDIDO_SIN_CONFIRMAR';
+  if (!FUENTES.every((f) => invite.revisado?.includes(f))) return 'REVISAR_FUENTES';
   const dias = Math.round((Date.parse(reserva.llegada) - Date.parse(hoy)) / 864e5);
   if (dias < 0 || dias > diasAntes) return 'FUERA_DE_VENTANA';
   return 'ENVIAR';
@@ -41,15 +47,21 @@ export function clienteLab({ baseUrl, apiKey, apiSecret, fetchImpl = fetch }) {
   };
 }
 
-// Un envio por reserva. Ante un fallo no reintenta a ciegas: queda para revisar y la siguiente pasada mira el historial.
-export async function entregar({ smoobu, reservas, invites, hoy, diasAntes }) {
+// Un envio por reserva. `reservar` anota la solicitud en Odoo ANTES de enviar (la accion "Anotar solicitud enviada"
+// rechaza la segunda de la misma reserva, tambien desde otra ejecucion). Si falla, no se envia. Si falla el envio,
+// la anotacion queda y no se reintenta solo.
+export async function entregar({ smoobu, reservas, invites, reservar, hoy, diasAntes }) {
+  if (typeof reservar !== 'function') throw new Error('RESERVA_OBLIGATORIA');
   const informe = [];
   for (const reserva of reservas) {
     const invite = invites[reserva.id];
     try {
       const mensajes = invite?.url ? await smoobu.mensajes(reserva.id) : [];
       const decision = decidir({ reserva, invite, mensajes, hoy, diasAntes });
-      if (decision === 'ENVIAR') await smoobu.enviar(reserva.id, 'Registro de huéspedes', textoMensaje(invite.url));
+      if (decision === 'ENVIAR') {
+        await reservar(invite, reserva);
+        await smoobu.enviar(reserva.id, 'Registro de huéspedes', textoMensaje(invite.url));
+      }
       informe.push({ id: reserva.id, resultado: decision === 'ENVIAR' ? 'ENVIADO' : decision });
     } catch (e) {
       informe.push({ id: reserva.id, resultado: 'REVISAR', detalle: e.message });
